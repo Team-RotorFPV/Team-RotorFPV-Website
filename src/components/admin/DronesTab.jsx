@@ -454,6 +454,34 @@ const DronesTab = ({ user }) => {
                     );
                   })}
                 </div>
+                {/* Components saved for an earlier upload of the model whose part no
+                    longer exists. The viewer ignores them; let the admin clear them. */}
+                {!loadingNodes && nodeNames.length > 0 && formData.components
+                  .filter((c) => !nodeNames.includes(c.nodeName))
+                  .map((c) => (
+                    <div
+                      key={c.nodeName}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: 8,
+                        marginTop: 6,
+                        border: '1px solid rgba(255,170,90,0.35)',
+                        borderRadius: 8,
+                        padding: '8px 10px',
+                        background: 'rgba(255,170,90,0.06)',
+                      }}
+                    >
+                      <span style={{ fontSize: '0.85rem' }}>
+                        {c.label || c.nodeName}
+                        <span style={{ opacity: 0.65 }}> — not in the current model</span>
+                      </span>
+                      <button type="button" className="admin-btn delete small" onClick={() => toggleComponent(c.nodeName)}>
+                        Remove
+                      </button>
+                    </div>
+                  ))}
               </div>
             )}
 

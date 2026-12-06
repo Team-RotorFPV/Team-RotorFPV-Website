@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { useGLTF, Html, useProgress, Environment, OrbitControls } from '@react-three/drei';
+import { recolorDrone, mergePartMeshes, MODEL_TILT_X, MODEL_YAW_OFFSET } from './droneMaterials';
 import './DroneExperience.css';
 
 // Fallback model if a drone record has no modelUrl (shouldn't happen in prod).
@@ -31,85 +32,14 @@ const INTERACT_THRESHOLD = 0.995;
 // How far a selected component slides out, as a fraction of the model radius.
 const EXTRACT_DIST = 0.5;
 
+// Component descriptions are typed in the admin and may use **bold**; render
+// just that, as text (never HTML).
+function withBold(text) {
+  return text.split(/\*\*(.+?)\*\*/g).map((part, i) => (i % 2 ? <strong key={i}>{part}</strong> : part));
+}
+
 // Reused scratch vector for per-frame world-position reads (avoids allocations).
 const _worldPos = new THREE.Vector3();
-// CAD (FreeCAD) is Z-up; three.js is Y-up. Tilt the model -90° about X so its
-// rotor plane lies flat → yaw about Y is then the correct horizontal spin.
-// If the drone appears upside-down, flip the sign to +Math.PI / 2.
-const MODEL_TILT_X = Math.PI / 2;
-// Starting yaw so the drone's front (webcam) faces the camera at rest. If the
-// back or a side faces you instead, try Math.PI, -Math.PI / 2, or 0.
-const MODEL_YAW_OFFSET = Math.PI / 2;
-
-// Per-part materials, keyed by category. metalness/roughness tuned to read
-// against the studio Environment below.
-const PALETTE = {
-  carbon:  { color: '#15171b', metalness: 0.4, roughness: 0.45 },
-  silver:  { color: '#c9ced4', metalness: 0.95, roughness: 0.28 },
-  black:   { color: '#08080a', metalness: 0.1, roughness: 0.6 }, // matte, reads black under HDR
-  webcam:  { color: '#74879b', metalness: 0.25, roughness: 0.45 }, // blue-grey steel tint
-  gold:    { color: '#d3a72c', metalness: 0.9, roughness: 0.33 },
-  green:   { color: '#2f9e44', metalness: 0.25, roughness: 0.5 },
-  blue:    { color: '#2f6bff', metalness: 0.35, roughness: 0.4 },
-  neutral: { color: '#2b2e34', metalness: 0.5, roughness: 0.5 },
-};
-
-// Procedural triplanar carbon-fibre weave. The meshes have no UVs (FreeCAD
-// didn't export any), so we sample a woven pattern from object-space position,
-// blended across the three axes by the surface normal — no UVs required.
-function applyCarbonWeave(material) {
-  material.onBeforeCompile = (shader) => {
-    shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vCfPos;\nvarying vec3 vCfNormal;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvCfPos = position;\nvCfNormal = normal;');
-    shader.fragmentShader = shader.fragmentShader
-      .replace(
-        '#include <common>',
-        `#include <common>
-varying vec3 vCfPos;
-varying vec3 vCfNormal;
-float cfWeave(vec2 uv){
-  vec2 g = abs(fract(uv) - 0.5);
-  float cb = mod(floor(uv.x) + floor(uv.y), 2.0);     // basket-weave cells
-  float thread = smoothstep(0.46, 0.5, max(g.x, g.y)); // dark groove between threads
-  return cb * 0.6 - thread * 0.35;
-}`)
-      .replace(
-        '#include <color_fragment>',
-        `#include <color_fragment>
-{
-  vec3 nn = abs(normalize(vCfNormal));
-  nn /= (nn.x + nn.y + nn.z + 1e-5);
-  float sc = 150.0; // weave cells ~ a few mm on a ~0.5 m model
-  float p = cfWeave(vCfPos.yz * sc) * nn.x
-          + cfWeave(vCfPos.xz * sc) * nn.y
-          + cfWeave(vCfPos.xy * sc) * nn.z;
-  diffuseColor.rgb = mix(vec3(0.030, 0.034, 0.040), vec3(0.105, 0.115, 0.135), clamp(p + 0.5, 0.0, 1.0));
-}`);
-  };
-  material.customProgramCacheKey = () => 'carbon-weave-v1';
-}
-
-// Map a part's node name to a palette category. Order matters: more specific
-// keywords (e.g. "arm mount", "standoff") are tested before broader ones.
-function categorize(rawName) {
-  const n = (rawName || '').toLowerCase();
-  if (n.includes('standoff')) return 'gold';
-  if (n.includes('arm mount') || n.includes('motor mount')) return 'black';
-  if (n.includes('landing gear')) return 'black';
-  if (n.includes('pixhawk')) return 'black';
-  if (n.includes('gps')) return 'black';
-  if (n.includes('ld06') || n.includes('lidar')) return 'black';
-  if (n.includes('propeller')) return 'blue';
-  if (n.includes('motor')) return 'silver';
-  if (n.includes('dropping')) return 'silver';
-  if (n.includes('arm')) return 'carbon';
-  if (n.includes('plate')) return 'carbon';
-  if (n.includes('logitech') || n.includes('c270')) return 'webcam';
-  if (n.includes('raspberry') || n.includes('pi_5')) return 'green';
-  if (n.includes('batter')) return 'green'; // "Li ion Battery" (standoffs handled above)
-  return 'neutral';
-}
 
 // Imported detail models that replace placeholder CAD blocks, matched by node
 // name. `rotation` (radians, model-local Z-up frame) and `scale` are manual
@@ -139,6 +69,8 @@ function fitAndReplace(node, sourceScene, rotation, scaleMul) {
 
   const repl = sourceScene.clone(true);
   repl.rotation.set(rotation[0], rotation[1], rotation[2]);
+  // Draw the detail model in a few calls instead of one per CAD primitive.
+  mergePartMeshes(new THREE.Group().add(repl));
 
   const holder = new THREE.Group();
   holder.add(repl);
@@ -175,7 +107,7 @@ function fitAndReplace(node, sourceScene, rotation, scaleMul) {
  * So it explodes while rotating through the first half, then reassembles while
  * finishing the turn, landing back where it started, fully assembled.
  */
-function DroneModel({ progressRef, modelUrl, onComplete, selected }) {
+function DroneModel({ progressRef, modelUrl, onComplete, onParts, selected }) {
   // Second arg = Draco decoder path; self-hosted in public/draco/ (no CDN).
   const { scene } = useGLTF(modelUrl, '/draco/');
   const piGltf = useGLTF('/RaspberryPi5_4GB.glb', '/draco/');
@@ -189,34 +121,9 @@ function DroneModel({ progressRef, modelUrl, onComplete, selected }) {
   // Clone so repeated open/close doesn't accumulate transforms on the cached gltf.
   const model = useMemo(() => scene.clone(true), [scene]);
 
-  // Recolour each part by category. One shared material per category.
-  useMemo(() => {
-    const cache = {};
-    const matFor = (key) => {
-      if (!cache[key]) {
-        const p = PALETTE[key];
-        const mat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color(p.color),
-          metalness: p.metalness,
-          roughness: p.roughness,
-          side: THREE.DoubleSide,
-        });
-        if (key === 'carbon') applyCarbonWeave(mat);
-        cache[key] = mat;
-      }
-      return cache[key];
-    };
-    for (const part of model.children) {
-      const mat = matFor(categorize(part.name));
-      part.traverse((o) => {
-        if (o.isMesh) {
-          o.material = mat;
-          o.castShadow = true;
-          o.receiveShadow = true;
-        }
-      });
-    }
-  }, [model]);
+  // Recolour each part by category (shared with the Drones page runway).
+  // Then merge each part's CAD primitives so it draws in one call.
+  useMemo(() => { recolorDrone(model); mergePartMeshes(model); }, [model]);
 
   // Record each part's rest position + radial explode vector, all in the model's
   // own LOCAL space. Centring and the Z-up→Y-up tilt are applied by wrapper
@@ -248,6 +155,12 @@ function DroneModel({ progressRef, modelUrl, onComplete, selected }) {
 
     return { parts: list, center: c, radius: r };
   }, [model]);
+
+  // Report which parts this model actually has, so the panel only lists saved
+  // components that exist in it (a replaced model can leave stale ones).
+  useEffect(() => {
+    onParts?.(parts.map((p) => p.node.name));
+  }, [parts, onParts]);
 
   // Swap placeholder blocks for imported detail models (Pi, motors). Runs after
   // `parts` so the model is at identity and bounding boxes are accurate.
@@ -361,7 +274,7 @@ function DroneModel({ progressRef, modelUrl, onComplete, selected }) {
               <span className="drone-callout-leader" />
               <div className="drone-callout-box">
                 <h4>{selected.label || selected.nodeName}</h4>
-                {selected.description && <p>{selected.description}</p>}
+                {selected.description && <p>{withBold(selected.description)}</p>}
               </div>
             </div>
           </Html>
@@ -401,6 +314,13 @@ export default function DroneExperience({
   const progressRef = useRef(0); // 0..1 target progress, driven by the wheel
   const [interactive, setInteractive] = useState(false);
   const [selected, setSelected] = useState(null); // selected component object
+  // Part names in the loaded model; saved components that aren't among them
+  // (left over from an earlier upload of the model) are not shown.
+  const [partNames, setPartNames] = useState(null);
+  const shownComponents = useMemo(
+    () => (partNames ? components.filter((c) => partNames.includes(c.nodeName)) : []),
+    [components, partNames],
+  );
 
   // Entering free-orbit reveals the panel; leaving it clears any selection.
   const handleComplete = (done) => {
@@ -432,7 +352,25 @@ export default function DroneExperience({
   }, [onClose]);
 
   return createPortal(
-    <div className="drone-experience" ref={overlayRef} role="dialog" aria-modal="true">
+    <div
+      className={`drone-experience${interactive ? ' is-interactive' : ''}`}
+      ref={overlayRef}
+      role="dialog"
+      aria-modal="true"
+    >
+      {/* Blueprint backdrop: a drawing sheet with drafting marks that follow
+          the drone. Purely decorative. */}
+      <div className="drone-blueprint" aria-hidden="true">
+        <div className="bp-grid" />
+        <div className="bp-rig">
+          <span className="bp-ring bp-ring--outer" />
+          <span className="bp-ring bp-ring--inner" />
+          <span className="bp-axis bp-axis--x" />
+          <span className="bp-axis bp-axis--y" />
+        </div>
+        <div className="bp-vignette" />
+      </div>
+
       <button className="drone-experience-close" onClick={onClose} aria-label="Close">×</button>
       <div className="drone-experience-hint">
         {interactive ? 'Drag to rotate · scroll up to replay · Esc to close' : 'Scroll to explode & rotate · Esc to close'}
@@ -441,7 +379,7 @@ export default function DroneExperience({
       <div className="drone-hud" aria-hidden="true">
         <div>┌─ DRONE.VIEWER ─────────</div>
         <div>│ model   : {name || 'unknown'}</div>
-        <div>│ parts   : {components.length} mapped</div>
+        <div>│ parts   : {shownComponents.length} mapped</div>
         <div>│ status  : {interactive ? 'READY' : 'RENDERING'}</div>
         <div>└─ {interactive ? 'select a component' : 'scroll to inspect'} <span className="drone-hud-cursor">▮</span></div>
       </div>
@@ -451,10 +389,10 @@ export default function DroneExperience({
         <div className="drone-panel">
           {name && <h2 className="drone-panel-name">{name}</h2>}
           {description && <p className="drone-panel-desc">{description}</p>}
-          {components.length > 0 && (
+          {shownComponents.length > 0 && (
             <div className="drone-components">
-              <h3 className="drone-components-title">// COMPONENTS</h3>
-              {components.map((c) => (
+              <h3 className="drone-components-title">Parts list</h3>
+              {shownComponents.map((c) => (
                 <button
                   key={c.nodeName}
                   type="button"
@@ -470,19 +408,22 @@ export default function DroneExperience({
       )}
 
       <Canvas
+        className="drone-canvas"
         camera={{ fov: 45, position: [0, 0.3, 1.4], near: 0.01, far: 100 }}
         gl={{ antialias: true, powerPreference: 'high-performance', alpha: true }}
-        dpr={[1, 2]}
+        dpr={[1, 1.75]}
       >
         <ambientLight intensity={0.45} />
         <hemisphereLight skyColor="#cfe8ff" groundColor="#101018" intensity={0.5} />
         <directionalLight position={[5, 8, 6]} intensity={1.4} />
         <directionalLight position={[-6, 3, -4]} intensity={0.7} color="#9ec5ff" />
+        {/* Back light: rims the silhouette so it separates from the backdrop. */}
+        <directionalLight position={[4, 5, -8]} intensity={1.6} color="#9ff3dc" />
 
         <Suspense fallback={<Loader />}>
           {/* Studio HDR gives the metals real reflections against the black. */}
           <Environment preset="warehouse" environmentIntensity={0.8} />
-          <DroneModel progressRef={progressRef} modelUrl={modelUrl} onComplete={handleComplete} selected={selected} />
+          <DroneModel progressRef={progressRef} modelUrl={modelUrl} onComplete={handleComplete} onParts={setPartNames} selected={selected} />
         </Suspense>
 
         {/* Free-orbit only after the intro completes; wheel stays reserved for

@@ -1,0 +1,271 @@
+/* Drone runway: a tall scroll track with a sticky, viewport-high stage. */
+.dr-track {
+  --dr-ink: #e6f1ff;
+  --dr-soft: #8892b0;
+  --dr-line: rgba(204, 214, 246, 0.14);
+  --dr-navy: #0a192f;
+  --dr-gutter: clamp(16px, 3.6vw, 56px);
+  --dr-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dr-step: 70svh;
+  position: relative;
+  /* Cancel <main>'s navbar padding so the sticky stage starts at the very top. */
+  margin-top: -100px;
+  height: calc(max(100svh, 600px) + (var(--dr-count, 1) - 1) * var(--dr-step));
+}
+
+.dr-page {
+  --look-accent: #38bdf8;
+  --look-tint: color-mix(in srgb, var(--look-accent) 16%, transparent);
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 600px;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  color: var(--dr-ink);
+  font-family: 'Inter', sans-serif;
+}
+
+.dr-main {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(300px, 28%) minmax(0, 1fr);
+  min-height: 0;
+  padding-top: 118px; /* floating navbar */
+}
+
+/* ---------- Copy column ---------- */
+.dr-copy {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px 0 32px var(--dr-gutter);
+}
+
+.dr-title {
+  display: flex;
+  flex-direction: column;
+  animation: dr-rise 0.6s var(--dr-ease);
+}
+
+.dr-name {
+  font-family: 'Outfit', sans-serif;
+  /* Max size; long names are shrunk to fit in JS (fitWidth). */
+  font-size: clamp(44px, 5.4vw, 88px);
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.dr-blurb {
+  max-width: 36ch;
+  margin-top: 18px;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--dr-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  animation: dr-rise 0.6s var(--dr-ease) 0.05s backwards;
+}
+
+.dr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 22px;
+  margin-top: 30px;
+}
+
+.dr-explore {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 0 6px 0 24px;
+  border: none;
+  border-radius: 999px;
+  background: var(--dr-ink);
+  color: var(--dr-navy);
+  font: 600 15px/1 'Inter', sans-serif;
+  cursor: pointer;
+  transition: transform 0.2s var(--dr-ease);
+}
+
+.dr-explore-arrow {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--look-accent);
+  color: var(--dr-navy);
+  transition: background-color 0.6s var(--dr-ease), transform 0.3s var(--dr-ease);
+}
+
+.dr-explore:hover .dr-explore-arrow { transform: rotate(45deg); }
+.dr-explore:active { transform: scale(0.98); }
+
+/* ---------- Stage ---------- */
+.dr-stage {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+
+.dr-stage.is-dragging { cursor: grabbing; }
+
+.dr-glow {
+  position: absolute;
+  top: 50%;
+  left: 52%;
+  width: min(86%, 96vh);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, var(--look-tint) 0%, var(--look-tint) 45%, transparent 100%);
+  transition: background 0.7s var(--dr-ease);
+  pointer-events: none;
+}
+
+.dr-ghost {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  translate: -50%;
+  font-family: 'Outfit', sans-serif;
+  font-size: clamp(110px, 15vw, 260px);
+  font-weight: 800;
+  line-height: 0.8;
+  letter-spacing: -0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: transparent;
+  -webkit-text-stroke: 1.5px color-mix(in srgb, var(--look-accent) 28%, transparent);
+  pointer-events: none;
+}
+
+/* Landing-pad light under the current drone. */
+.dr-floor {
+  position: absolute;
+  left: 22%;
+  right: 12%;
+  bottom: 8%;
+  height: 12%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--look-accent) 30%, transparent), transparent);
+  transition: background 0.7s var(--dr-ease);
+  pointer-events: none;
+}
+
+.dr-canvas {
+  position: absolute !important;
+  inset: 0;
+  z-index: 1;
+}
+
+.dr-canvas canvas { display: block; }
+
+.dr-shot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  opacity: 0;
+  visibility: hidden;
+}
+
+.dr-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 18px;
+  box-shadow: 0 26px 40px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.dr-loading {
+  position: absolute;
+  left: 55%;
+  top: 56%;
+  translate: -50% -50%;
+  z-index: 130;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 16px 9px 12px;
+  border-radius: 999px;
+  background: rgba(10, 25, 47, 0.78);
+  box-shadow: inset 0 0 0 1px var(--dr-line);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 13px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.dr-loading-ring {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--dr-line);
+  border-top-color: var(--look-accent);
+  animation: dr-spin 0.9s linear infinite;
+}
+
+.dr-page a:focus-visible,
+.dr-page button:focus-visible {
+  outline: 2px solid var(--look-accent);
+  outline-offset: 3px;
+}
+
+/* ---------- Narrow screens: stage on top, copy below ---------- */
+@media (max-width: 960px) {
+  .dr-main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding-top: 112px;
+  }
+  .dr-stage { grid-row: 1; }
+  .dr-copy {
+    grid-row: 2;
+    justify-content: flex-start;
+    padding: 0 var(--dr-gutter) 20px;
+  }
+  .dr-blurb { display: none; }
+  .dr-glow { width: min(96%, 70vh); top: 58%; left: 50%; }
+  .dr-loading { left: 50%; top: 58%; }
+  .dr-ghost { font-size: 26vw; top: 6%; }
+  .dr-title { margin-top: 12px; }
+  .dr-name { font-size: clamp(34px, 9.5vw, 56px); }
+  .dr-actions { width: 100%; justify-content: space-between; margin-top: 16px; }
+  .dr-explore { min-height: 48px; padding-left: 20px; font-size: 14px; }
+  .dr-explore-arrow { width: 36px; height: 36px; }
+}
+
+@keyframes dr-rise {
+  from { opacity: 0; transform: translateY(16px); }
+}
+
+@keyframes dr-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dr-title,
+  .dr-blurb,
+  .dr-loading-ring {
+    animation: none;
+  }
+}

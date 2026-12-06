@@ -106,8 +106,10 @@ const Silk = ({ speed = 5, scale = 1, color = '#7B7481', noiseIntensity = 1.5, r
     [speed, scale, noiseIntensity, color, rotation]
   );
 
+  // Soft, blurry shader: full resolution on HiDPI screens costs a lot of GPU
+  // for no visible gain, and it renders behind every page.
   return (
-    <Canvas dpr={[1, 2]} frameloop="always">
+    <Canvas dpr={1} frameloop="always">
       <SilkPlane ref={meshRef} uniforms={uniforms} />
     </Canvas>
   );

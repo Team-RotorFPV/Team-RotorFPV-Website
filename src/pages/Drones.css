@@ -1,15 +1,14 @@
-/* Drones page — mirrors the Events page layout. */
+/* Drones page. With drones, the page is the full-bleed runway
+   (components/DroneRunway); otherwise a simple title + message. */
 .drones-page {
-  min-height: calc(100vh - 100px);
   width: 100%;
-  padding: 30px 2rem 100px;
-  display: flex;
-  justify-content: center;
+  min-height: calc(100vh - 100px);
 }
 
 .drones-content {
   max-width: 1500px;
-  width: 100%;
+  margin: 0 auto;
+  padding: 30px 2rem 100px;
 }
 
 .drones-title {
@@ -23,72 +22,8 @@
   text-decoration-thickness: 1px;
 }
 
-.drones-grid {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 22px;
-}
-
-/* Wide, landscape-oriented card. */
-.drone-card-button {
-  width: clamp(360px, 48vw, 580px);
-  background: transparent;
-  border: none;
-  padding: 0;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-}
-
-/* Dark blue-black card surface at 50% opacity (instead of transparent glass). */
-.drone-card-bg {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  width: 100%;
-  padding: 20px 26px;
-  border-radius: 18px;
-  background: rgba(11, 20, 38, 0.8);
-  border: 1px solid rgba(120, 160, 220, 0.18);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
-  transition: border-color 0.25s ease, transform 0.25s ease;
-}
-
-.drone-card-button:hover .drone-card-bg {
-  border-color: rgba(140, 180, 255, 0.4);
-  transform: translateY(-3px);
-}
-
-.drone-card-media {
-  flex: 0 0 auto;
-}
-
-.drone-card-info {
-  flex: 1 1 auto;
-  text-align: left;
-  min-width: 0;
-}
-
-.drone-card-name {
-  font-size: 1.9rem;
-  font-weight: 700;
-  color: #fff;
-  margin: 0 0 8px;
-  letter-spacing: 0.01em;
-}
-
-.drone-card-desc {
-  font-size: 0.95rem;
-  color: var(--text-secondary, rgba(255, 255, 255, 0.65));
-  margin: 0 0 16px;
-}
-
-.drone-card-cta {
-  display: inline-block;
-  font-size: 0.85rem;
-  letter-spacing: 0.04em;
-  color: #9ec5ff;
+.drones-empty {
+  color: var(--text-secondary);
 }
 
 /* Mobile-only notice shown when a card is tapped on a phone. */

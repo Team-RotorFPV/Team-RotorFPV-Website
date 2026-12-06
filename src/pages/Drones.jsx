@@ -1,41 +1,15 @@
-import React, { useState, useEffect, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import { collection, query, orderBy, onSnapshot } from 'firebase/firestore';
 import { db } from '../firebase';
 import { useIsMobile } from '../hooks/useIsMobile';
 import ShinyText from '../components/ShinyText';
-import TiltedCard from '../components/TiltedCard';
+import DroneRunway from '../components/DroneRunway/DroneRunway';
 import Seo from '../components/Seo';
 import ErrorBoundary from '../components/ErrorBoundary';
 import './Drones.css';
 
-// The 3D experience pulls in three/drei — load it only when a card is opened.
+// The full-screen viewer pulls in three/drei — load it only when a drone is opened.
 const DroneExperience = lazy(() => import('../components/DroneViewer/DroneExperience'));
-
-const DroneCard = ({ drone, onClick }) => (
-  <button type="button" className="drone-card-button" onClick={onClick} aria-label={`Explore ${drone.name}`}>
-    <div className="drone-card-bg">
-      <div className="drone-card-media">
-        <TiltedCard
-          imageSrc={drone.image}
-          altText={drone.name}
-          containerHeight="240px"
-          containerWidth="180px"
-          imageHeight="240px"
-          imageWidth="180px"
-          rotateAmplitude={12}
-          scaleOnHover={1.08}
-          showMobileWarning={false}
-          showTooltip={false}
-        />
-      </div>
-      <div className="drone-card-info">
-        <h3 className="drone-card-name">{drone.name}</h3>
-        {drone.description && <p className="drone-card-desc">{drone.description}</p>}
-        <span className="drone-card-cta">Explore in 3D →</span>
-      </div>
-    </div>
-  </button>
-);
 
 const Drones = () => {
   const [drones, setDrones] = useState([]);
@@ -45,12 +19,12 @@ const Drones = () => {
   const [mobileNotice, setMobileNotice] = useState(false);
   const isMobile = useIsMobile();
 
-  // The 3D viewer is desktop-only (heavy + scroll/orbit doesn't map to touch),
-  // so on phones a card tap shows a notice instead of launching it.
-  const openDrone = (drone) => {
+  // The full viewer is desktop-only (heavy + scroll/orbit doesn't map to touch),
+  // so on phones opening a drone shows a notice instead of launching it.
+  const openDrone = useCallback((drone) => {
     if (isMobile) setMobileNotice(true);
     else setSelected(drone);
-  };
+  }, [isMobile]);
 
   useEffect(() => {
     const qDrones = query(collection(db, 'drones'), orderBy('order', 'asc'));
@@ -72,24 +46,27 @@ const Drones = () => {
   return (
     <div className="drones-page">
       <Seo description="Explore Team RotorFPV's custom-built racing drones in interactive 3D — frames, motors, and electronics designed and assembled by the team." />
-      <div className="drones-content">
-        <h2 className="drones-title">
-          <ShinyText text="Drones" speed={3} />
-        </h2>
 
-        <div className="drones-grid">
-          {drones.map((drone) => (
-            <DroneCard key={drone.id} drone={drone} onClick={() => openDrone(drone)} />
-          ))}
+      {drones.length > 0 ? (
+        <DroneRunway
+          drones={drones}
+          isMobile={isMobile}
+          onExplore={openDrone}
+          paused={!!selected || mobileNotice}
+        />
+      ) : (
+        <div className="drones-content">
+          <h2 className="drones-title">
+            <ShinyText text="Drones" speed={3} />
+          </h2>
+          {!loading && loadError && (
+            <p className="drones-empty">Couldn't load drones right now. Please refresh to try again.</p>
+          )}
+          {!loading && !loadError && (
+            <p className="drones-empty">No drones to show yet. Check back soon!</p>
+          )}
         </div>
-
-        {!loading && loadError && (
-          <p className="drones-empty">Couldn't load drones right now. Please refresh to try again.</p>
-        )}
-        {!loading && !loadError && drones.length === 0 && (
-          <p className="drones-empty">No drones to show yet. Check back soon!</p>
-        )}
-      </div>
+      )}
 
       {selected && (
         <ErrorBoundary

@@ -51,6 +51,9 @@ function InteractiveAchievementsRoute() {
 function AppContent() {
   const location = useLocation();
   const isInteractiveAchievementsPage = location.pathname === '/interactive-achievements';
+  // The drones runway is a full-screen scroll experience that ends on the last
+  // drone; a footer below it would scroll the pinned stage away.
+  const hideFooter = isInteractiveAchievementsPage || location.pathname === '/drones';
 
   // Record a page view on every route change. Fire-and-forget: failures never
   // affect the page. The admin dashboard is excluded so staff visits aren't
@@ -98,7 +101,7 @@ function AppContent() {
           </Suspense>
         </ErrorBoundary>
       </main>
-      {!isInteractiveAchievementsPage && <Footer />}
+      {!hideFooter && <Footer />}
     </>
   );
 }

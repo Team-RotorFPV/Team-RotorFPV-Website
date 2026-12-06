@@ -1,45 +1,129 @@
-/* Full-screen black takeover for the interactive 3D drone. Sits above
+/* Full-screen takeover for the interactive 3D drone, styled as an engineering
+   blueprint: navy sheet, white "ink" lines and technical lettering. Sits above
    everything (navbar included) while open. */
 .drone-experience {
+  --bp-paper: #0a2140;
+  --bp-ink: #e6f1ff;
+  --bp-ink-soft: rgba(230, 241, 255, 0.7);
+  --bp-ink-faint: rgba(230, 241, 255, 0.45);
+  --bp-line: rgba(230, 241, 255, 0.32);
+  --bp-mono: 'Courier New', ui-monospace, monospace;
   position: fixed;
   inset: 0;
   z-index: 4000;
-  /* Pure black with a faint dot-matrix grid — minimal "terminal / hacker" feel.
-     The drone sits in its own black space, separated from the rest of the site. */
-  background-color: #000;
-  background-image: radial-gradient(rgba(120, 230, 200, 0.07) 1px, transparent 1px);
-  background-size: 26px 26px;
+  background-color: var(--bp-paper);
   overscroll-behavior: contain;
   touch-action: none;
   font-feature-settings: 'liga' 0;
 }
 
-/* Subtle scanline + corner glow to sell the theme without overdoing it. */
-.drone-experience::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background:
-    radial-gradient(120% 80% at 50% 120%, rgba(120, 230, 200, 0.06), transparent 60%),
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.015) 0 1px, transparent 1px 3px);
+.drone-experience canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
 }
 
-/* Terminal-style HUD (decorative). */
+.drone-canvas {
+  z-index: 1; /* above the sheet */
+}
+
+/* ---------- The sheet: grid + drafting marks ---------- */
+.drone-blueprint {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  animation: bp-in 0.8s ease-out both;
+}
+
+.drone-blueprint > * {
+  position: absolute;
+}
+
+/* Fine 24px grid with heavier lines every 120px. */
+.bp-grid {
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(150, 200, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(150, 200, 255, 0.07) 1px, transparent 1px),
+    linear-gradient(rgba(150, 200, 255, 0.16) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(150, 200, 255, 0.16) 1px, transparent 1px);
+  background-size: 24px 24px, 24px 24px, 120px 120px, 120px 120px;
+  background-position: center;
+}
+
+/* Drafting marks centred on the drone; once the info panel opens the drone
+   slides right (the camera's view offset), and they follow. */
+.bp-rig {
+  inset: 0;
+  transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.drone-experience.is-interactive .bp-rig {
+  transform: translateX(18vw);
+}
+
+.bp-rig > * {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+
+.bp-ring {
+  translate: -50% -50%;
+  border-radius: 50%;
+}
+
+.bp-ring--inner {
+  width: 66vh;
+  height: 66vh;
+  border: 1px dashed rgba(170, 215, 255, 0.32);
+}
+
+.bp-ring--outer {
+  width: 84vh;
+  height: 84vh;
+  border: 1px solid rgba(170, 215, 255, 0.12);
+}
+
+.bp-axis--x {
+  width: 92vh;
+  translate: -50% 0;
+  border-top: 1px dashed rgba(170, 215, 255, 0.24);
+}
+
+.bp-axis--y {
+  height: 92vh;
+  translate: 0 -50%;
+  border-left: 1px dashed rgba(170, 215, 255, 0.24);
+}
+
+.bp-vignette {
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 50%, transparent 40%, rgba(2, 10, 22, 0.78));
+}
+
+@keyframes bp-in {
+  from { opacity: 0; }
+}
+
+/* ---------- Annotations ---------- */
+
+/* Status readout, bottom-left (decorative). */
 .drone-hud {
   position: fixed;
   left: 26px;
   bottom: 24px;
   z-index: 4001;
   margin: 0;
-  font-family: 'Courier New', ui-monospace, monospace;
+  font-family: var(--bp-mono);
   font-size: 0.78rem;
   line-height: 1.5;
-  letter-spacing: 0.02em;
-  color: rgba(120, 230, 200, 0.55);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--bp-ink-soft);
   pointer-events: none;
   user-select: none;
-  text-shadow: 0 0 8px rgba(120, 230, 200, 0.25);
 }
 
 .drone-hud-cursor {
@@ -51,12 +135,6 @@
   to { opacity: 0; }
 }
 
-.drone-experience canvas {
-  display: block;
-  width: 100% !important;
-  height: 100% !important;
-}
-
 .drone-experience-close {
   position: fixed;
   top: 18px;
@@ -65,40 +143,46 @@
   width: 44px;
   height: 44px;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(255, 255, 255, 0.06);
-  color: #fff;
+  border: 1px solid var(--bp-line);
+  background: transparent;
+  color: var(--bp-ink);
   font-size: 26px;
   line-height: 1;
   cursor: pointer;
-  transition: background 0.2s ease, transform 0.2s ease;
+  transition: border-color 0.2s ease, background 0.2s ease;
 }
 
 .drone-experience-close:hover {
-  background: rgba(255, 255, 255, 0.16);
-  transform: scale(1.05);
+  border-color: var(--bp-ink);
+  background: rgba(230, 241, 255, 0.08);
 }
 
 .drone-experience-hint {
   position: fixed;
-  bottom: 22px;
+  bottom: 24px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 4001;
-  color: rgba(255, 255, 255, 0.55);
-  font-size: 0.85rem;
-  letter-spacing: 0.04em;
+  font-family: var(--bp-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bp-ink-faint);
   pointer-events: none;
   user-select: none;
 }
 
 .drone-loader {
-  color: rgba(255, 255, 255, 0.8);
-  font-size: 0.95rem;
+  font-family: var(--bp-mono);
+  font-size: 0.85rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--bp-ink-soft);
   white-space: nowrap;
 }
 
-/* Left-side info panel, shown once the intro animation completes. */
+/* Left-side info panel, shown once the intro animation completes. The paper
+   colour fades in behind it so the text stays readable over the grid. */
 .drone-panel {
   position: fixed;
   top: 0;
@@ -111,7 +195,7 @@
   flex-direction: column;
   gap: 14px;
   overflow-y: auto;
-  background: linear-gradient(90deg, rgba(6, 12, 26, 0.72) 0%, rgba(6, 12, 26, 0.35) 70%, transparent 100%);
+  background: linear-gradient(90deg, rgba(10, 33, 64, 0.92) 0%, rgba(10, 33, 64, 0.6) 75%, transparent 100%);
   animation: drone-panel-in 0.4s ease both;
 }
 
@@ -120,78 +204,101 @@
   to { opacity: 1; transform: translateX(0); }
 }
 
+/* Drawing title: name over a ruled line. */
 .drone-panel-name {
+  margin: 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--bp-line);
   font-size: 2.1rem;
   font-weight: 700;
-  color: #fff;
-  margin: 0;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--bp-ink);
 }
 
 .drone-panel-desc {
-  font-size: 0.98rem;
-  line-height: 1.55;
-  color: rgba(255, 255, 255, 0.72);
   margin: 0;
+  font-size: 0.95rem;
+  line-height: 1.55;
+  color: var(--bp-ink-soft);
   white-space: pre-line;
 }
 
+/* Parts list drawn as a numbered table, like a drawing's bill of materials. */
 .drone-components {
   margin-top: 10px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  counter-reset: part;
 }
 
 .drone-components-title {
-  font-family: 'Courier New', ui-monospace, monospace;
+  margin: 0 0 10px;
+  font-family: var(--bp-mono);
   font-size: 0.78rem;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #78e6c8;
-  margin: 0 0 6px;
-  text-shadow: 0 0 8px rgba(120, 230, 200, 0.3);
+  color: var(--bp-ink-faint);
 }
 
 .drone-component-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 12px;
   text-align: left;
-  padding: 10px 13px;
-  border-radius: 8px;
-  border: 1px solid rgba(120, 230, 200, 0.25);
-  background: rgba(10, 24, 20, 0.55);
-  color: #c8f3e6;
-  font-family: 'Courier New', ui-monospace, monospace;
-  font-size: 0.9rem;
+  padding: 0 12px 0 0;
+  margin-top: -1px; /* collapse shared borders into single table lines */
+  line-height: 1.3;
+  border: 1px solid var(--bp-line);
+  border-radius: 0;
+  background: transparent;
+  color: var(--bp-ink-soft);
+  font-family: var(--bp-mono);
+  font-size: 0.85rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
+  transition: background 0.2s ease, color 0.2s ease;
 }
 
 .drone-component-item::before {
-  content: '> ';
-  color: #78e6c8;
+  counter-increment: part;
+  content: counter(part, decimal-leading-zero);
+  flex: none;
+  width: 3em;
+  padding: 10px 0;
+  text-align: center;
+  border-right: 1px solid var(--bp-line);
+  color: var(--bp-ink-faint);
 }
 
 .drone-component-item:hover {
-  border-color: rgba(120, 230, 200, 0.6);
-  background: rgba(18, 46, 38, 0.6);
-  box-shadow: 0 0 14px rgba(120, 230, 200, 0.18);
-  transform: translateX(3px);
+  background: rgba(230, 241, 255, 0.06);
+  color: var(--bp-ink);
 }
 
 .drone-component-item.active {
-  border-color: #78e6c8;
-  background: rgba(26, 64, 52, 0.65);
-  color: #eafff7;
-  box-shadow: 0 0 18px rgba(120, 230, 200, 0.3);
+  position: relative;
+  z-index: 1; /* keep the highlighted borders above neighbours */
+  border-color: var(--bp-ink);
+  background: rgba(230, 241, 255, 0.1);
+  color: var(--bp-ink);
 }
 
-/* Leader-line callout anchored to a selected component (rendered via drei Html,
-   so its top-left sits exactly on the part's projected screen point). */
+.drone-component-item.active::before {
+  border-right-color: var(--bp-ink);
+  color: var(--bp-ink);
+}
+
+/* ---------- Part callout: leader line + annotation box ----------
+   Rendered via drei Html, so its top-left sits exactly on the part's
+   projected screen point. */
 .drone-callout-inner {
   position: relative;
   pointer-events: none;
 }
 
+/* Hollow drafting marker on the part. */
 .drone-callout-dot {
   position: absolute;
   top: 0;
@@ -200,8 +307,8 @@
   height: 12px;
   margin: -6px 0 0 -6px;
   border-radius: 50%;
-  background: #f4d58a;
-  box-shadow: 0 0 14px rgba(244, 213, 138, 0.95), 0 0 4px rgba(255, 255, 255, 0.9);
+  border: 1.5px solid var(--bp-ink);
+  background: rgba(230, 241, 255, 0.25);
 }
 
 .drone-callout-leader {
@@ -209,11 +316,10 @@
   top: 0;
   left: 0;
   width: 88px;
-  height: 2px;
+  height: 1px;
   transform-origin: left center;
   transform: rotate(-22deg);
-  background: linear-gradient(90deg, rgba(244, 213, 138, 0.95), rgba(120, 230, 200, 0.2));
-  box-shadow: 0 0 8px rgba(244, 213, 138, 0.4);
+  background: var(--bp-ink);
 }
 
 .drone-callout-box {
@@ -221,29 +327,11 @@
   left: 84px;
   top: -68px;
   width: 258px;
-  padding: 14px 16px;
-  border-radius: 13px;
-  /* Glassy dark panel with a golden rim, lit from the top by the neon tube. */
-  background:
-    linear-gradient(180deg, rgba(34, 38, 46, 0.96) 0%, rgba(10, 13, 20, 0.96) 100%);
-  border: 1px solid rgba(212, 175, 90, 0.6);
-  box-shadow:
-    0 -12px 30px rgba(200, 240, 255, 0.12),      /* tube glow spilling over the top */
-    0 18px 44px rgba(0, 0, 0, 0.65),             /* depth */
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),     /* lit top edge */
-    inset 0 0 24px rgba(120, 230, 200, 0.06);    /* faint neon interior */
-  backdrop-filter: blur(10px);
+  padding: 12px 14px;
+  border: 1px solid var(--bp-ink);
+  border-radius: 0;
+  background: rgba(10, 33, 64, 0.92);
   animation: drone-callout-in 0.28s ease both;
-}
-
-/* Soft golden/neon halo around the whole box so it reads as present in the dark. */
-.drone-callout-box::after {
-  content: '';
-  position: absolute;
-  inset: -1px;
-  border-radius: 13px;
-  pointer-events: none;
-  box-shadow: 0 0 26px rgba(212, 175, 90, 0.22);
 }
 
 @keyframes drone-callout-in {
@@ -252,26 +340,30 @@
 }
 
 .drone-callout-box h4 {
-  margin: 0 0 7px;
-  font-size: 1.04rem;
-  color: #f6e6bd; /* golden title */
-  letter-spacing: 0.01em;
-  text-shadow: 0 0 12px rgba(212, 175, 90, 0.4);
-}
-
-/* Thin golden underline under the title, like a highlight from the tube. */
-.drone-callout-box h4::after {
-  content: '';
-  display: block;
-  margin-top: 7px;
-  height: 1px;
-  background: linear-gradient(90deg, rgba(244, 213, 138, 0.8), transparent);
+  margin: 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--bp-line);
+  font-family: var(--bp-mono);
+  font-size: 0.9rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--bp-ink);
 }
 
 .drone-callout-box p {
   margin: 8px 0 0;
   font-size: 0.85rem;
   line-height: 1.5;
-  color: rgba(232, 240, 250, 0.82);
+  color: var(--bp-ink-soft);
   white-space: pre-line;
+}
+
+.drone-callout-box strong {
+  font-weight: 600;
+  color: var(--bp-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drone-blueprint { animation: none; }
+  .bp-rig { transition: none; }
 }
