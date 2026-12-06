@@ -8,8 +8,12 @@
   color: #e0e0e0;
 }
 
+/* Keep the roster clear of the fixed year pill (right: 40px, 100px wide).
+   The page is capped at 1650px, so on wide screens the pill already sits
+   outside it and 80px is enough; below that, reserve ~160px. Symmetric so the
+   cards and headings stay centred. */
 .team-content {
-  padding: 0 80px;
+  padding: 0 max(80px, calc(160px - max(0px, (100vw - 1650px) / 2)));
 }
 
 .team-year-section {
@@ -46,11 +50,20 @@
 }
 
 .team-grid {
+  margin-bottom: 60px;
+}
+
+/* One locked row of member cards; Board.jsx sizes the gap and max width to
+   the scaled card size, so the row only wraps past MAX_COLS cards. */
+.board-row {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 50px;
-  margin-bottom: 60px;
+  margin: 0 auto;
+}
+
+.board-card-slot {
+  flex: none;
 }
 
 .section-heading {
@@ -78,11 +91,7 @@
 }
 
 .team-leaders {
-  display: flex;
-  justify-content: center;
-  gap: 60px;
   margin-bottom: 50px;
-  flex-wrap: wrap;
 }
 
 .member-card {

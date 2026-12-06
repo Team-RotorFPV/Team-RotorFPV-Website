@@ -1,10 +1,11 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useState, useRef } from 'react';
 import GlassSurface from '../components/GlassSurface';
 import ShinyText from '../components/ShinyText';
 import TiltedCard from '../components/TiltedCard';
 import { FaLinkedin, FaGithub } from 'react-icons/fa';
 import { collection, onSnapshot, query, orderBy, doc, getDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { useIsMobile } from '../hooks/useIsMobile';
 import Seo from '../components/Seo';
 import './Board.css';
 
@@ -55,6 +56,54 @@ const MemberCard = ({ member }) => {
         </div>
       </div>
     </GlassSurface>
+  );
+};
+
+// Member cards are designed at a fixed size. Each section keeps a locked
+// layout (one row of up to MAX_COLS cards; 2 per row on phones) and the cards
+// scale down as a whole to fit, instead of wrapping into new rows. Every
+// section uses the same scale — the one the widest row needs — so all cards on
+// the page stay the same size.
+const CARD_W = 250;
+const CARD_GAP = 50;
+const MAX_COLS = 5;
+const PHONE_COLS = 2;
+
+const CardRow = ({ members, className, scaleCols }) => {
+  const frameRef = useRef(null);
+  const [width, setWidth] = useState(0);
+  const isMobile = useIsMobile();
+
+  useLayoutEffect(() => {
+    const el = frameRef.current;
+    if (!el) return undefined;
+    setWidth(el.clientWidth);
+    const ro = new ResizeObserver(([entry]) => setWidth(entry.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const maxCols = isMobile ? PHONE_COLS : MAX_COLS;
+  const cols = Math.min(members.length, maxCols);
+  const rowWidth = cols * CARD_W + (cols - 1) * CARD_GAP;
+  const fitCols = Math.min(scaleCols, maxCols);
+  const fitWidth = fitCols * CARD_W + (fitCols - 1) * CARD_GAP;
+  const scale = width && fitCols ? Math.min(1, width / fitWidth) : 1;
+
+  return (
+    <div ref={frameRef} className={className}>
+      <div
+        className="board-row"
+        style={{ gap: CARD_GAP * scale, maxWidth: rowWidth * scale + 1 }}
+      >
+        {members.map((member) => (
+          // zoom (unlike transform: scale) shrinks the card's layout box too.
+          <div key={member.id} className="board-card-slot" style={{ zoom: scale }}>
+            <MemberCard member={member} />
+          </div>
+        ))}
+      </div>
+    </div>
   );
 };
 
@@ -336,6 +385,8 @@ const Board = () => {
   }
 
   const activeData = teamData[activeYear] || { leaders: [], technical: [], essential: [] };
+  // Widest section decides the shared card scale (see CardRow).
+  const scaleCols = Math.max(activeData.leaders.length, activeData.technical.length, activeData.essential.length);
 
   // Touch devices can't drive the pill with a scroll wheel, so the mobile arrows
   // step through years directly. Years are sorted newest-first, so up goes to a
@@ -358,25 +409,13 @@ const Board = () => {
           </h2>
           
           {activeData.leaders.length > 0 && <h3 className="section-heading">Management</h3>}
-          <div className="team-leaders">
-            {activeData.leaders.map((member) => (
-              <MemberCard key={member.id} member={member} />
-            ))}
-          </div>
+          <CardRow members={activeData.leaders} className="team-leaders" scaleCols={scaleCols} />
           
           {activeData.technical.length > 0 && <h3 className="section-heading">Technical</h3>}
-          <div className="team-grid">
-            {activeData.technical.map((member) => (
-              <MemberCard key={member.id} member={member} />
-            ))}
-          </div>
+          <CardRow members={activeData.technical} className="team-grid" scaleCols={scaleCols} />
 
           {activeData.essential.length > 0 && <h3 className="section-heading">Essential</h3>}
-          <div className="team-grid">
-            {activeData.essential.map((member) => (
-              <MemberCard key={member.id} member={member} />
-            ))}
-          </div>
+          <CardRow members={activeData.essential} className="team-grid" scaleCols={scaleCols} />
 
           {teamYearsData[activeYear]?.seniorCorePhoto && (
             <>
