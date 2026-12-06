@@ -27,7 +27,8 @@ const Gallery = () => {
 
   useLayoutEffect(() => {
     if (loadingHero) return;
-    if (!wrapperRef.current || !heroImgRef.current || !heroTextRef.current || !galleryContentRef.current) return;
+    // The hero image is optional (none set in the admin); the rest must exist.
+    if (!wrapperRef.current || !heroTextRef.current || !galleryContentRef.current) return;
 
     let ctx = gsap.context(() => {
       const tl = gsap.timeline({
@@ -41,15 +42,17 @@ const Gallery = () => {
         }
       });
 
-      tl.to(heroImgRef.current, {
-        scale: 1.1,
-        opacity: 0,
-        filter: 'blur(10px)',
-        ease: 'none',
-        duration: 1
-      }, 0)
+      if (heroImgRef.current) {
+        tl.to(heroImgRef.current, {
+          scale: 1.1,
+          opacity: 0,
+          filter: 'blur(10px)',
+          ease: 'none',
+          duration: 1
+        }, 0);
+      }
       // Fade the hero text (title + scroll hint) in sync with the image
-      .to(heroTextRef.current, {
+      tl.to(heroTextRef.current, {
         opacity: 0,
         ease: 'none',
         duration: 1
@@ -94,14 +97,11 @@ const Gallery = () => {
     });
 
     const heroUnsubscribe = onSnapshot(doc(db, 'settings', 'gallery'), (docSnap) => {
-      if (docSnap.exists() && docSnap.data().heroImageUrl) {
-        setHeroImgUrl(docSnap.data().heroImageUrl);
-      } else {
-        setHeroImgUrl("/TRFPV_Assets/team_rotor_fpv_group_photo.png");
-      }
+      // The hero image is set in the admin; without one the hero shows no image.
+      setHeroImgUrl(docSnap.exists() ? docSnap.data().heroImageUrl || null : null);
       setLoadingHero(false);
     }, () => {
-      setHeroImgUrl("/TRFPV_Assets/team_rotor_fpv_group_photo.png");
+      setHeroImgUrl(null);
       setLoadingHero(false);
     });
 
@@ -122,12 +122,14 @@ const Gallery = () => {
         
         {/* Hero Section */}
         <div className="gallery-hero">
-          <img 
-            ref={heroImgRef}
-            src={heroImgUrl} 
-            alt="Team Rotor FPV" 
-            className="gallery-hero-img"
-          />
+          {heroImgUrl && (
+            <img
+              ref={heroImgRef}
+              src={heroImgUrl}
+              alt="Team Rotor FPV"
+              className="gallery-hero-img"
+            />
+          )}
           <div className="gallery-hero-text" ref={heroTextRef}>
             <ScrollFloat triggerRef={wrapperRef} scrollStart="top top" scrollEnd="+=400vh">
               Gallery
