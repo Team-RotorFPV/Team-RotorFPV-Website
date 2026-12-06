@@ -13,8 +13,8 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 export const LANDSCAPE = {
   x:       [1.25, 0.52, 0.18, 0.11, 0.07, 0.04, 0.02],
-  bottom:  [1.08, 0.95, 0.5, 0.44, 0.4, 0.38, 0.36],
-  size:    [1.1, 0.92, 0.34, 0.25, 0.19, 0.15, 0.12],
+  bottom:  [1.17, 1.03, 0.53, 0.46, 0.415, 0.39, 0.37],
+  size:    [1.28, 1.08, 0.4, 0.29, 0.22, 0.17, 0.14],
   blur:    [0, 0, 0.8, 2, 3.5, 5, 6.5], // px, image mode only
   opacity: [1, 1, 1, 0.85, 0.65, 0.4, 0],
   fill: 0.98, // the current drone may use this much of the stage width
@@ -22,8 +22,8 @@ export const LANDSCAPE = {
 
 export const PORTRAIT = {
   x:       [1.3, 0.5, 0.3, 0.2, 0.13, 0.08, 0.04],
-  bottom:  [0.92, 0.8, 0.36, 0.32, 0.29, 0.27, 0.26],
-  size:    [0.78, 0.64, 0.2, 0.15, 0.12, 0.1, 0.08],
+  bottom:  [0.98, 0.85, 0.375, 0.33, 0.3, 0.28, 0.265],
+  size:    [0.9, 0.74, 0.23, 0.17, 0.14, 0.115, 0.09],
   blur:    LANDSCAPE.blur,
   opacity: LANDSCAPE.opacity,
   fill: 0.96,
