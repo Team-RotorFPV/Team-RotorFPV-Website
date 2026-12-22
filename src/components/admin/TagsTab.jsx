@@ -95,14 +95,14 @@ const TagsTab = () => {
   ].filter(Boolean).join(', ');
 
   return (
-    <section className="ad-section">
+    <section className="admin-section">
       <header>
         <p>A tag puts people in a group and can give them access. Changing a tag here does not change people who already have it until their tags are saved again.</p>
-        <button type="button" className="ad-btn" onClick={() => open('new', EMPTY_TAG)}><Plus size={18} aria-hidden="true" />Add tag</button>
+        <button type="button" className="admin-btn" onClick={() => open('new', EMPTY_TAG)}><Plus size={18} aria-hidden="true" />Add tag</button>
       </header>
 
-      {tags.length === 0 ? <p className="ad-empty">No tags yet. Add the first one.</p> : (
-        <ul className="ad-list">
+      {tags.length === 0 ? <p className="admin-empty">No tags yet. Add the first one.</p> : (
+        <ul className="admin-list">
           {tags.map(tag => (
             <Row
               key={tag.id}

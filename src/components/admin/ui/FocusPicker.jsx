@@ -22,14 +22,14 @@ const FocusPicker = ({ src, value, onChange, shapes }) => {
   };
 
   return (
-    <div className="ad-field">
-      <span className="ad-label" id="ad-focus-label">Keep this point in view</span>
-      <div className="ad-focus">
+    <div className="admin-field">
+      <span className="admin-label" id="admin-focus-label">Keep this point in view</span>
+      <div className="admin-focus">
         <button
           type="button"
-          className="ad-focus-photo"
-          aria-labelledby="ad-focus-label"
-          aria-describedby="ad-focus-hint"
+          className="admin-focus-photo"
+          aria-labelledby="admin-focus-label"
+          aria-describedby="admin-focus-hint"
           onPointerDown={pick}
           onPointerMove={(e) => { if (e.buttons === 1) pick(e); }}
           onKeyDown={nudge}
@@ -44,7 +44,7 @@ const FocusPicker = ({ src, value, onChange, shapes }) => {
           </figure>
         ))}
       </div>
-      <p className="ad-hint" id="ad-focus-hint">Click or drag on the photo. The page crops it, and this point always stays visible.</p>
+      <p className="admin-hint" id="admin-focus-hint">Click or drag on the photo. The page crops it, and this point always stays visible.</p>
     </div>
   );
 };

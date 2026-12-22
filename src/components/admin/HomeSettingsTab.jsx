@@ -129,14 +129,14 @@ const HomeSettingsTab = ({ user, onOpenTab }) => {
     <>
       <TabHead title="Home page" text="The page from top to bottom. Click any part to change it." page="/" />
 
-      <section className="ad-section">
+      <section className="admin-section">
         <h2>The flight</h2>
         <p>Visitors on a computer fly through these photos as they scroll.</p>
-        <div className="ad-flight">
+        <div className="admin-flight">
           {FLIGHT.map(({ part: name, word, light }) => {
             const photo = home.photos[name];
             return (
-              <button key={name} type="button" className="ad-shot" style={{ '--light': light }} onClick={() => open(name)}>
+              <button key={name} type="button" className="admin-shot" style={{ '--light': light }} onClick={() => open(name)}>
                 <img src={photo.url} alt="" style={cropAt(photo.focus)} />
                 <strong>{word}</strong>
                 <span>{name === 'wins' ? `${home.winsTitle}, ${home.winsDetail}` : 'Change photo'}</span>
@@ -145,39 +145,39 @@ const HomeSettingsTab = ({ user, onOpenTab }) => {
           })}
         </div>
         <p>
-          The results listed beside the last photo come from <button type="button" className="ad-link" onClick={() => onOpenTab('achievements')}>Achievements</button>.
+          The results listed beside the last photo come from <button type="button" className="admin-link" onClick={() => onOpenTab('achievements')}>Achievements</button>.
         </p>
       </section>
 
-      <section className="ad-section">
+      <section className="admin-section">
         <h2>Videos</h2>
-        <div className="ad-parts">
-          <button type="button" className="ad-part ad-glass" onClick={() => open('background')}>
+        <div className="admin-parts">
+          <button type="button" className="admin-part admin-glass" onClick={() => open('background')}>
             <video key={home.backgroundVideoUrl} src={home.backgroundVideoUrl} muted loop autoPlay playsInline />
             <span><strong>Background video</strong>Behind everything below the flight</span>
           </button>
-          <button type="button" className="ad-part ad-glass" onClick={() => open('crashVideo')}>
+          <button type="button" className="admin-part admin-glass" onClick={() => open('crashVideo')}>
             <video key={home.crashVideoUrl} src={home.crashVideoUrl} muted loop autoPlay playsInline />
             <span><strong>Crash clip</strong>Plays through the gate before the crash</span>
           </button>
         </div>
       </section>
 
-      <section className="ad-section">
+      <section className="admin-section">
         <h2>About us and contact</h2>
-        <div className="ad-parts">
-          <button type="button" className="ad-part ad-glass" onClick={() => open('about')}>
+        <div className="admin-parts">
+          <button type="button" className="admin-part admin-glass" onClick={() => open('about')}>
             <img src={home.photos.about.url} alt="" style={cropAt(home.photos.about.focus)} />
-            <span><strong>About us</strong><span className="ad-part-text">{home.aboutUs}</span></span>
+            <span><strong>About us</strong><span className="admin-part-text">{home.aboutUs}</span></span>
           </button>
-          <button type="button" className="ad-part ad-glass" onClick={() => open('contact')}>
-            <span><strong>Contact</strong><span className="ad-part-text">{home.contactText}</span>{home.contactEmail}</span>
+          <button type="button" className="admin-part admin-glass" onClick={() => open('contact')}>
+            <span><strong>Contact</strong><span className="admin-part-text">{home.contactText}</span>{home.contactEmail}</span>
           </button>
         </div>
       </section>
 
       {settings.updatedAt?.toDate && (
-        <p className="ad-hint">Last changed {settings.updatedAt.toDate().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}{settings.updatedBy && ` by ${settings.updatedBy}`}.</p>
+        <p className="admin-hint">Last changed {settings.updatedAt.toDate().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}{settings.updatedBy && ` by ${settings.updatedBy}`}.</p>
       )}
 
       {part && (

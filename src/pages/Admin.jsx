@@ -225,7 +225,7 @@ const Admin = () => {
 
   // Everything before the dashboard is one card in the middle of the page.
   const renderGate = () => {
-    if (loading) return <p className="ad-loading">Loading…</p>;
+    if (loading) return <p className="admin-loading">Loading…</p>;
 
     if (showJoinForm) {
       return (
@@ -244,7 +244,7 @@ const Admin = () => {
         <>
           <h1>Request sent</h1>
           <p>A super admin will look at it soon. You will get an email once it is approved.</p>
-          <button type="button" onClick={() => setRequestSubmitted(false)} className="ad-btn">Back to sign in</button>
+          <button type="button" onClick={() => setRequestSubmitted(false)} className="admin-btn">Back to sign in</button>
         </>
       );
     }
@@ -254,8 +254,8 @@ const Admin = () => {
         <>
           <h1>Check your email</h1>
           <p>Your request was approved, but this account is not active yet. Open the verification email we sent you and follow the link in it.</p>
-          <button type="button" onClick={resendVerification} className="ad-btn is-main">Send the email again</button>
-          <button type="button" onClick={() => setAccessDenied(false)} className="ad-btn">Use another account</button>
+          <button type="button" onClick={resendVerification} className="admin-btn is-main">Send the email again</button>
+          <button type="button" onClick={() => setAccessDenied(false)} className="admin-btn">Use another account</button>
         </>
       );
     }
@@ -265,8 +265,8 @@ const Admin = () => {
         <>
           <h1>You are not on the team list</h1>
           <p>This Google account has no access. Use another one, or ask to join.</p>
-          <button type="button" onClick={() => setShowJoinForm(true)} className="ad-btn is-main">Ask to join</button>
-          <button type="button" onClick={() => setAccessDenied(false)} className="ad-btn">Use another account</button>
+          <button type="button" onClick={() => setShowJoinForm(true)} className="admin-btn is-main">Ask to join</button>
+          <button type="button" onClick={() => setAccessDenied(false)} className="admin-btn">Use another account</button>
         </>
       );
     }
@@ -275,22 +275,22 @@ const Admin = () => {
       <>
         <h1>Team sign in</h1>
         <p>Change what the website shows, read messages and keep your profile up to date.</p>
-        <button type="button" onClick={handleLogin} className="ad-btn is-main">Sign in with Google</button>
-        <button type="button" onClick={() => setShowJoinForm(true)} className="ad-btn">Ask to join</button>
+        <button type="button" onClick={handleLogin} className="admin-btn is-main">Sign in with Google</button>
+        <button type="button" onClick={() => setShowJoinForm(true)} className="admin-btn">Ask to join</button>
       </>
     );
   };
 
   return (
-    <div className="ad">
+    <div className="admin">
       <Feedback />
       {user && !loading ? (
-        <div className="ad-shell">
+        <div className="admin-shell">
           <AdminNav user={user} profile={userProfile} groups={groups} active={activeTab} onOpen={openTab} onSignOut={handleLogout} />
-          <div className="ad-content" key={activeTab}>{renderActiveTab()}</div>
+          <div className="admin-content" key={activeTab}>{renderActiveTab()}</div>
         </div>
       ) : (
-        <div className="ad-gate"><div className="ad-glass">{renderGate()}</div></div>
+        <div className="admin-gate"><div className="admin-glass">{renderGate()}</div></div>
       )}
     </div>
   );

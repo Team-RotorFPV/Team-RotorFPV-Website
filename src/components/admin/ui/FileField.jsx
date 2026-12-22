@@ -26,10 +26,10 @@ const FileField = ({ label, hint, kind = 'photo', value, fileName, whole, onFile
   const take = (files) => { if (!disabled && files.length) onFiles([...files]); };
 
   return (
-    <div className="ad-field">
-      <span className="ad-label">{label}</span>
+    <div className="admin-field">
+      <span className="admin-label">{label}</span>
       <label
-        className={`ad-file ${value ? 'has-file' : ''} ${isOver && !disabled ? 'is-over' : ''}`}
+        className={`admin-file ${value ? 'has-file' : ''} ${isOver && !disabled ? 'is-over' : ''}`}
         aria-disabled={disabled || undefined}
         onDragOver={(e) => { e.preventDefault(); setIsOver(true); }}
         onDragLeave={() => setIsOver(false)}
@@ -46,14 +46,14 @@ const FileField = ({ label, hint, kind = 'photo', value, fileName, whole, onFile
         />
         {value && kind === 'photo' && <img src={value} alt="" className={whole ? 'is-whole' : undefined} />}
         {value && kind === 'video' && <video key={value} src={value} muted loop autoPlay playsInline />}
-        {value && (kind === 'pdf' || kind === 'model') && <span className="ad-file-name"><FileText size={20} aria-hidden="true" />{fileName || 'Uploaded'}</span>}
-        <span className="ad-file-cue">
+        {value && (kind === 'pdf' || kind === 'model') && <span className="admin-file-name"><FileText size={20} aria-hidden="true" />{fileName || 'Uploaded'}</span>}
+        <span className="admin-file-cue">
           <ImageUp size={18} aria-hidden="true" />
           {uploading ? 'Uploading…' : blocked || (value ? 'Replace, or drop a new one here' : `${choose}, or drop ${kind === 'photos' ? 'them' : 'it'} here`)}
         </span>
       </label>
-      {hint && <p className="ad-hint">{hint}</p>}
-      <div className="ad-file-links">
+      {hint && <p className="admin-hint">{hint}</p>}
+      <div className="admin-file-links">
         {onLink && !showLink && <button type="button" onClick={() => setShowLink(true)}><LinkIcon size={15} aria-hidden="true" />Use a link instead</button>}
         {value && kind === 'pdf' && <a href={value} target="_blank" rel="noreferrer">Open the PDF</a>}
         {onRemove && !uploading && <button type="button" onClick={onRemove}>{removeLabel}</button>}

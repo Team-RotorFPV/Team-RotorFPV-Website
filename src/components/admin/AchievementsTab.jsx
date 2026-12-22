@@ -111,13 +111,13 @@ const AchievementsTab = () => {
   return (
     <>
       <TabHead title="Achievements" text="Every result on the Achievements page. The home page shows the latest ones." page="/achievements">
-        <button type="button" className="ad-btn is-main" onClick={handleAdd}><Plus size={18} aria-hidden="true" />Add achievement</button>
+        <button type="button" className="admin-btn is-main" onClick={handleAdd}><Plus size={18} aria-hidden="true" />Add achievement</button>
       </TabHead>
 
-      {loading ? <p className="ad-loading">Loading…</p> : achievements.length === 0 ? (
-        <p className="ad-empty">No achievements yet. Add the first one.</p>
+      {loading ? <p className="admin-loading">Loading…</p> : achievements.length === 0 ? (
+        <p className="admin-empty">No achievements yet. Add the first one.</p>
       ) : (
-        <ul className="ad-list">
+        <ul className="admin-list">
           {achievements.map((item) => (
             <Row
               key={item.id}
@@ -136,7 +136,7 @@ const AchievementsTab = () => {
       {editingId && (
         <EditorPanel title={editingId === 'new' ? 'Add achievement' : 'Edit achievement'} value={formData} onSave={handleSave} onClose={() => setEditingId(null)} busy={uploading}>
           <Field label="Competition or event" value={formData.title} onChange={change('title')} required placeholder="Aerothon 2024" />
-          <div className="ad-pair">
+          <div className="admin-pair">
             <Field label="Year" value={formData.year} onChange={change('year')} required placeholder="2024" />
             <Field label="Position in the list" type="number" value={formData.order} onChange={change('order')} required hint="Higher numbers come first." />
           </div>

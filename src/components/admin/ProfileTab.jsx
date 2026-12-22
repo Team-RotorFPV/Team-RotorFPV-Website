@@ -231,8 +231,8 @@ const ProfileTab = ({ user }) => {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [isDirty]);
 
-  if (loading) return <p className="ad-loading">Loading…</p>;
-  if (errorMsg) return <p className="ad-empty">{errorMsg}</p>;
+  if (loading) return <p className="admin-loading">Loading…</p>;
+  if (errorMsg) return <p className="admin-empty">{errorMsg}</p>;
 
   const myTags = (profileData?.tags || []).map(id => allTags.find(t => t.id === id)?.name || id);
 
@@ -240,8 +240,8 @@ const ProfileTab = ({ user }) => {
     <>
       <TabHead title="My profile" text="Your name, photo and links are what the Board page shows if you are on the board." />
 
-      <form onSubmit={handleSave} className="ad-form ad-glass ad-profile">
-        <div className="ad-form">
+      <form onSubmit={handleSave} className="admin-form admin-glass admin-profile">
+        <div className="admin-form">
           <FileField
             label="Photo"
             value={formData.image}
@@ -253,15 +253,15 @@ const ProfileTab = ({ user }) => {
           {user.isSuperAdmin ? (
             <Chips label="Your tags" options={allTags} chosen={formData.tags || []} onToggle={handleTagToggle} />
           ) : (
-            <div className="ad-field">
-              <span className="ad-label">Your tags</span>
-              {myTags.length > 0 && <div className="ad-tags">{myTags.map(name => <em key={name} className="ad-tag">{name}</em>)}</div>}
-              <p className="ad-hint">{myTags.length > 0 ? 'A super admin gives these.' : 'None yet. A super admin gives these.'}</p>
+            <div className="admin-field">
+              <span className="admin-label">Your tags</span>
+              {myTags.length > 0 && <div className="admin-tags">{myTags.map(name => <em key={name} className="admin-tag">{name}</em>)}</div>}
+              <p className="admin-hint">{myTags.length > 0 ? 'A super admin gives these.' : 'None yet. A super admin gives these.'}</p>
             </div>
           )}
         </div>
 
-        <div className="ad-form">
+        <div className="admin-form">
           <Field label="Name" value={formData.name || ''} onChange={change('name')} required autoComplete="name" />
           <Field label="Room number" value={formData.roomNumber || ''} onChange={change('roomNumber')} placeholder="A-102" />
           <Field label="Job or what you do now" value={formData.jobTitle || ''} onChange={change('jobTitle')} placeholder="Software engineer at Google" />
@@ -271,23 +271,23 @@ const ProfileTab = ({ user }) => {
             <Field key={field.id} label={field.name} value={formData.customFields?.[field.id] || ''} onChange={(value) => handleCustomFieldChange(field.id, value)} />
           ))}
 
-          <div className="ad-field">
+          <div className="admin-field">
             <Field label="Email" type="email" value={user.email} onChange={() => {}} disabled />
             {!showMigrate ? (
-              <div className="ad-file-links"><button type="button" onClick={() => setShowMigrate(true)}>Move to another email</button></div>
+              <div className="admin-file-links"><button type="button" onClick={() => setShowMigrate(true)}>Move to another email</button></div>
             ) : (
-              <div className="ad-migrate">
+              <div className="admin-migrate">
                 <Field label="New email" type="email" value={newEmail} onChange={setNewEmail} hint={migrateMsg || 'We send a link there. Your account moves when you open it.'} />
-                <div className="ad-buttons">
-                  <button type="button" onClick={handleMigrateRequest} className="ad-btn is-small">Send the link</button>
-                  <button type="button" onClick={() => { setShowMigrate(false); setMigrateMsg(''); }} className="ad-btn is-small">Cancel</button>
+                <div className="admin-buttons">
+                  <button type="button" onClick={handleMigrateRequest} className="admin-btn is-small">Send the link</button>
+                  <button type="button" onClick={() => { setShowMigrate(false); setMigrateMsg(''); }} className="admin-btn is-small">Cancel</button>
                 </div>
               </div>
             )}
           </div>
 
-          <div className="ad-buttons">
-            <button type="submit" className="ad-btn is-main" disabled={!isDirty || isSaving || uploading}>{isSaving ? 'Saving…' : isDirty ? 'Save profile' : 'Saved'}</button>
+          <div className="admin-buttons">
+            <button type="submit" className="admin-btn is-main" disabled={!isDirty || isSaving || uploading}>{isSaving ? 'Saving…' : isDirty ? 'Save profile' : 'Saved'}</button>
           </div>
         </div>
       </form>

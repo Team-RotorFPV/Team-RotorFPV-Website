@@ -175,22 +175,22 @@ const SponsorsTab = ({ user }) => {
   return (
     <>
       <TabHead title="Sponsors" text="The Sponsor Us page: its text, photo and brochure, and the sponsors on it." page="/sponsor-us">
-        <button type="button" className="ad-btn is-main" onClick={handleSponsorAdd}><Plus size={18} aria-hidden="true" />Add sponsor</button>
+        <button type="button" className="admin-btn is-main" onClick={handleSponsorAdd}><Plus size={18} aria-hidden="true" />Add sponsor</button>
       </TabHead>
 
-      <button type="button" className="ad-part ad-glass" onClick={() => open('page', sponsorPageSettings)}>
+      <button type="button" className="admin-part admin-glass" onClick={() => open('page', sponsorPageSettings)}>
         {teamImage?.url && <img src={cloudinaryWidth(teamImage.url, 700)} alt="" />}
         <span>
           <strong>Page text, photo and brochure</strong>
-          <span className="ad-part-text">{description || 'Using the original text.'}</span>
+          <span className="admin-part-text">{description || 'Using the original text.'}</span>
           {brochure?.url ? `Brochure: ${brochure.name || 'uploaded'}` : 'No brochure yet'}
         </span>
       </button>
 
-      {loading ? <p className="ad-loading">Loading…</p> : sponsors.length === 0 ? (
-        <p className="ad-empty">No sponsors yet. Add the first one.</p>
+      {loading ? <p className="admin-loading">Loading…</p> : sponsors.length === 0 ? (
+        <p className="admin-empty">No sponsors yet. Add the first one.</p>
       ) : (
-        <ul className="ad-list">
+        <ul className="admin-list">
           {sponsors.map((item) => (
             <Row
               key={item.id}

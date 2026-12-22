@@ -84,9 +84,9 @@ const ContactMessagesAdmin = () => {
     <>
       <TabHead title="Messages" text="What people send from the contact form on the home page." />
 
-      <div className="ad-filters">
+      <div className="admin-filters">
         <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Search messages" aria-label="Search messages" />
-        <div className="ad-tabs" role="group" aria-label="Show">
+        <div className="admin-tabs" role="group" aria-label="Show">
           {FILTERS.map(({ key, label }) => (
             <button key={key} type="button" aria-pressed={filterStatus === key} onClick={() => setFilterStatus(key)}>
               {label}{key === 'unread' && unreadCount > 0 && ` (${unreadCount})`}
@@ -95,32 +95,32 @@ const ContactMessagesAdmin = () => {
         </div>
       </div>
 
-      {loading ? <p className="ad-loading">Loading…</p> : filteredMessages.length === 0 ? (
-        <p className="ad-empty">{messages.length === 0 ? 'No messages yet.' : 'No messages match.'}</p>
+      {loading ? <p className="admin-loading">Loading…</p> : filteredMessages.length === 0 ? (
+        <p className="admin-empty">{messages.length === 0 ? 'No messages yet.' : 'No messages match.'}</p>
       ) : (
-        <ul className="ad-mail">
+        <ul className="admin-mail">
           {filteredMessages.map((msg) => {
             const isUnread = msg.status === 'unread';
             return (
-              <li key={msg.id} className="ad-glass" data-unread={isUnread || undefined}>
+              <li key={msg.id} className="admin-glass" data-unread={isUnread || undefined}>
                 <header>
                   <h2>{msg.name}</h2>
-                  <em className="ad-tag is-on">{msg.queryType}</em>
+                  <em className="admin-tag is-on">{msg.queryType}</em>
                   <time dateTime={msg.createdAt.toISOString()}>{msg.createdAt.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</time>
                 </header>
-                <p className="ad-hint">
+                <p className="admin-hint">
                   <a href={`mailto:${msg.email}`}>{msg.email}</a>
                   {msg.phone && <>, <a href={`tel:${msg.phone}`}>{msg.phone}</a></>}
                   {msg.organization && `, from ${msg.organization}`}
                 </p>
-                <p className="ad-mail-text">{msg.message}</p>
-                <div className="ad-buttons">
-                  <a className="ad-btn is-small is-main" href={`mailto:${msg.email}?subject=${encodeURIComponent(`Re: [Team RotorFPV] ${msg.queryType}`)}`}>Reply by email</a>
-                  <button type="button" className="ad-btn is-small" onClick={() => handleMarkAsRead(msg)}>
+                <p className="admin-mail-text">{msg.message}</p>
+                <div className="admin-buttons">
+                  <a className="admin-btn is-small is-main" href={`mailto:${msg.email}?subject=${encodeURIComponent(`Re: [Team RotorFPV] ${msg.queryType}`)}`}>Reply by email</a>
+                  <button type="button" className="admin-btn is-small" onClick={() => handleMarkAsRead(msg)}>
                     {isUnread ? <MailOpen size={16} aria-hidden="true" /> : <Mail size={16} aria-hidden="true" />}
                     {isUnread ? 'Mark as read' : 'Mark as unread'}
                   </button>
-                  <button type="button" className="ad-icon-btn is-danger" onClick={() => handleDelete(msg)} aria-label={`Delete the message from ${msg.name}`}><Trash2 size={18} aria-hidden="true" /></button>
+                  <button type="button" className="admin-icon-btn is-danger" onClick={() => handleDelete(msg)} aria-label={`Delete the message from ${msg.name}`}><Trash2 size={18} aria-hidden="true" /></button>
                 </div>
               </li>
             );

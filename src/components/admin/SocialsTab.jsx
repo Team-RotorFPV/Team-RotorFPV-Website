@@ -142,13 +142,13 @@ const SocialsTab = () => {
   return (
     <>
       <TabHead title="Social links" text="Shown in the website's footer and on socials.teamrotorfpv.com.">
-        <button type="button" className="ad-btn is-main" onClick={handleAdd}><Plus size={18} aria-hidden="true" />Add link</button>
+        <button type="button" className="admin-btn is-main" onClick={handleAdd}><Plus size={18} aria-hidden="true" />Add link</button>
       </TabHead>
 
-      {loading ? <p className="ad-loading">Loading…</p> : links.length === 0 ? (
-        <p className="ad-empty">No links yet. Add the first one.</p>
+      {loading ? <p className="admin-loading">Loading…</p> : links.length === 0 ? (
+        <p className="admin-empty">No links yet. Add the first one.</p>
       ) : (
-        <ul className="ad-list">
+        <ul className="admin-list">
           {links.map((item) => {
             const Icon = ICON_MAP[item.icon] || LinkIcon;
             return (
@@ -173,7 +173,7 @@ const SocialsTab = () => {
         <EditorPanel title={editingId === 'new' ? 'Add link' : 'Edit link'} value={formData} onSave={handleSave} onClose={() => setEditingId(null)}>
           <Field label="Name" value={formData.title} onChange={change('title')} required placeholder="Instagram" />
           <Field label="Link" type="url" value={formData.url} onChange={change('url')} required placeholder="https://instagram.com/teamrotorfpv" />
-          <fieldset className="ad-field ad-icons">
+          <fieldset className="admin-field admin-icons">
             <legend>Icon</legend>
             <div>
               {ICON_OPTIONS.map((option) => {

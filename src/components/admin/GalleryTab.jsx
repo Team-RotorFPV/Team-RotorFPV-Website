@@ -180,24 +180,24 @@ const GalleryTab = () => {
   return (
     <>
       <TabHead title="Gallery" text="Photos on the Gallery page. Click one to replace it or move it." page="/gallery">
-        <button type="button" className="ad-btn" onClick={handleAddLink}><LinkIcon size={16} aria-hidden="true" />Add from a link</button>
+        <button type="button" className="admin-btn" onClick={handleAddLink}><LinkIcon size={16} aria-hidden="true" />Add from a link</button>
       </TabHead>
 
-      <div className="ad-gallery-top">
+      <div className="admin-gallery-top">
         <FileField label="Add photos" kind="photos" hint="Pick as many as you like. New photos go first." onFiles={handleAddPhotos} uploading={uploading && !editingGalleryId} />
         <FileField label="Opening photo" hint="Fills the screen at the top of the Gallery page." value={galleryHeroUrl} onFiles={handleHeroImageUpload} uploading={uploadingHero} />
       </div>
 
-      {loading ? <p className="ad-loading">Loading…</p> : galleryItems.length === 0 ? (
-        <p className="ad-empty">No photos yet. Drop some in the box above.</p>
+      {loading ? <p className="admin-loading">Loading…</p> : galleryItems.length === 0 ? (
+        <p className="admin-empty">No photos yet. Drop some in the box above.</p>
       ) : (
-        <ul className="ad-photos">
+        <ul className="admin-photos">
           {galleryItems.map((item, i) => (
             <li key={item.id}>
               <button type="button" onClick={() => handleGalleryEdit(item)} aria-label={`Edit photo ${i + 1}`}>
                 <img src={cloudinaryWidth(item.img, 500)} alt="" loading="lazy" />
               </button>
-              <button type="button" className="ad-icon-btn is-danger" onClick={() => handleGalleryDelete(item)} aria-label={`Delete photo ${i + 1}`}><Trash2 size={17} aria-hidden="true" /></button>
+              <button type="button" className="admin-icon-btn is-danger" onClick={() => handleGalleryDelete(item)} aria-label={`Delete photo ${i + 1}`}><Trash2 size={17} aria-hidden="true" /></button>
             </li>
           ))}
         </ul>

@@ -35,17 +35,17 @@ const AdminNav = ({ user, profile, groups, active, onOpen, onSignOut }) => {
   };
 
   return (
-    <nav className="ad-nav ad-glass" aria-label="Admin" data-open={isOpen || undefined}>
+    <nav className="admin-nav admin-glass" aria-label="Admin" data-open={isOpen || undefined}>
       {/* Members have nothing but their profile. */}
       {groups.length > 0 && (
         <>
-          <button type="button" className="ad-nav-toggle" aria-expanded={isOpen} aria-controls="ad-nav-menu" onClick={() => setIsOpen((open) => !open)}>
+          <button type="button" className="admin-nav-toggle" aria-expanded={isOpen} aria-controls="admin-nav-menu" onClick={() => setIsOpen((open) => !open)}>
             {current?.label || 'My profile'}
             {total > 0 && <b aria-label={`${total} waiting`}>{total}</b>}
             <ChevronDown size={20} aria-hidden="true" />
           </button>
 
-          <div id="ad-nav-menu" className="ad-nav-menu">
+          <div id="admin-nav-menu" className="admin-nav-menu">
             {groups.map((group) => (
               <div key={group.name}>
                 <h2>{group.name}</h2>
@@ -69,12 +69,12 @@ const AdminNav = ({ user, profile, groups, active, onOpen, onSignOut }) => {
         </>
       )}
 
-      <div className="ad-nav-me">
+      <div className="admin-nav-me">
         <button type="button" aria-current={active === 'profile' ? 'page' : undefined} onClick={() => go('profile')} title={user.email}>
-          <span className="ad-row-picture is-round">{profile?.image ? <img src={profile.image} alt="" /> : <User size={18} aria-hidden="true" />}</span>
+          <span className="admin-row-picture is-round">{profile?.image ? <img src={profile.image} alt="" /> : <User size={18} aria-hidden="true" />}</span>
           <span>{profile?.name || 'My profile'}</span>
         </button>
-        <button type="button" className="ad-icon-btn" onClick={onSignOut} aria-label="Sign out" title="Sign out"><LogOut size={18} aria-hidden="true" /></button>
+        <button type="button" className="admin-icon-btn" onClick={onSignOut} aria-label="Sign out" title="Sign out"><LogOut size={18} aria-hidden="true" /></button>
       </div>
     </nav>
   );

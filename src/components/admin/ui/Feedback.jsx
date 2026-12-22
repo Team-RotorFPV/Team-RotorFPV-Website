@@ -13,17 +13,17 @@ const Question = ({ title, text, action, isDanger, answer }) => {
   return (
     <dialog
       ref={dialogRef}
-      className="ad-question"
-      aria-labelledby="ad-question-title"
+      className="admin-question"
+      aria-labelledby="admin-question-title"
       onCancel={(e) => { e.preventDefault(); answer(false); }}
       onPointerDown={(e) => { if (e.target === e.currentTarget) answer(false); }}
     >
       <div>
-        <h2 id="ad-question-title">{title}</h2>
+        <h2 id="admin-question-title">{title}</h2>
         {text && <p>{text}</p>}
-        <div className="ad-buttons">
-          <button type="button" className="ad-btn" onClick={() => answer(false)}>Cancel</button>
-          <button type="button" className={`ad-btn ${isDanger ? 'is-danger' : 'is-main'}`} onClick={() => answer(true)}>{action}</button>
+        <div className="admin-buttons">
+          <button type="button" className="admin-btn" onClick={() => answer(false)}>Cancel</button>
+          <button type="button" className={`admin-btn ${isDanger ? 'is-danger' : 'is-main'}`} onClick={() => answer(true)}>{action}</button>
         </div>
       </div>
     </dialog>

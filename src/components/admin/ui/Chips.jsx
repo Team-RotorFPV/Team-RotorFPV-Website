@@ -2,7 +2,7 @@ import React from 'react';
 
 /** Pick any number of options. `options` is [{ id, name }]. */
 const Chips = ({ label, hint, options, chosen, onToggle }) => (
-  <fieldset className="ad-field ad-chips">
+  <fieldset className="admin-field admin-chips">
     <legend>{label}</legend>
     <div>
       {options.map(({ id, name }) => (
@@ -12,7 +12,7 @@ const Chips = ({ label, hint, options, chosen, onToggle }) => (
         </label>
       ))}
     </div>
-    {hint && <p className="ad-hint">{hint}</p>}
+    {hint && <p className="admin-hint">{hint}</p>}
   </fieldset>
 );
 

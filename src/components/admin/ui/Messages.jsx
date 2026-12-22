@@ -5,7 +5,7 @@ import { dismiss, useFeedback } from './notify';
 const Messages = () => {
   const { messages } = useFeedback();
   return (
-    <div className="ad-messages" role="status">
+    <div className="admin-messages" role="status">
       {messages.map(({ id, text, isError }) => (
         <p key={id} className={isError ? 'is-error' : undefined} role={isError ? 'alert' : undefined}>
           {isError ? <TriangleAlert size={18} aria-hidden="true" /> : <Check size={18} aria-hidden="true" />}

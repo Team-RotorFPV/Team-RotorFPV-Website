@@ -210,13 +210,13 @@ const DronesTab = ({ user }) => {
   return (
     <>
       <TabHead title="Drones" text="The drones visitors can turn around in 3D, in the order they appear." page="/drones">
-        <button type="button" className="ad-btn is-main" onClick={handleAdd}><Plus size={18} aria-hidden="true" />Add drone</button>
+        <button type="button" className="admin-btn is-main" onClick={handleAdd}><Plus size={18} aria-hidden="true" />Add drone</button>
       </TabHead>
 
-      {loading ? <p className="ad-loading">Loading…</p> : drones.length === 0 ? (
-        <p className="ad-empty">No drones yet. Add the first one.</p>
+      {loading ? <p className="admin-loading">Loading…</p> : drones.length === 0 ? (
+        <p className="admin-empty">No drones yet. Add the first one.</p>
       ) : (
-        <ul className="ad-list">
+        <ul className="admin-list">
           {drones.map((item) => (
             <Row
               key={item.id}
@@ -249,7 +249,7 @@ const DronesTab = ({ user }) => {
             blocked={nameFirst}
           />
 
-          <details className="ad-details">
+          <details className="admin-details">
             <summary>How to get a .glb file</summary>
             <h3>Export it from FreeCAD</h3>
             <ul>
@@ -267,12 +267,12 @@ const DronesTab = ({ user }) => {
           </details>
 
           {formData.modelUrl && (
-            <fieldset className="ad-field">
+            <fieldset className="admin-field">
               <legend>Parts to click on</legend>
-              <p className="ad-hint">Tick the parts visitors can click in the 3D view, then name and describe them.</p>
-              {loadingNodes && <p className="ad-hint">Reading the model…</p>}
-              {!loadingNodes && nodeNames.length === 0 && <p className="ad-hint">This model has no named parts.</p>}
-              <ul className="ad-model-parts">
+              <p className="admin-hint">Tick the parts visitors can click in the 3D view, then name and describe them.</p>
+              {loadingNodes && <p className="admin-hint">Reading the model…</p>}
+              {!loadingNodes && nodeNames.length === 0 && <p className="admin-hint">This model has no named parts.</p>}
+              <ul className="admin-model-parts">
                 {nodeNames.map((nodeName) => {
                   const chosen = getComponent(nodeName);
                   return (
@@ -290,7 +290,7 @@ const DronesTab = ({ user }) => {
                 {missingParts.map((c) => (
                   <li key={c.nodeName} className="is-missing">
                     <span>{c.label || c.nodeName}<small>Not in this model any more</small></span>
-                    <button type="button" className="ad-btn is-small" onClick={() => toggleComponent(c.nodeName)}>Remove</button>
+                    <button type="button" className="admin-btn is-small" onClick={() => toggleComponent(c.nodeName)}>Remove</button>
                   </li>
                 ))}
               </ul>

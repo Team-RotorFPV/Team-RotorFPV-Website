@@ -280,16 +280,16 @@ const TeamMembersTab = ({ user }) => {
       title={usr.name || usr.email}
       tag={admins.find(a => a.email === usr.email)?.isRoot ? 'Root' : usr.status === 'approved_unverified' && !usr.isArchived ? 'Email not verified' : null}
       detail={usr.isOrphanedAdmin ? 'Admin without a profile. Open to make one.' : usr.name && usr.email}
-      aside={knownTags(usr).length > 0 && <span className="ad-tags">{knownTags(usr).map(t => <em key={t.id} className="ad-tag">{t.name}</em>)}</span>}
+      aside={knownTags(usr).length > 0 && <span className="admin-tags">{knownTags(usr).map(t => <em key={t.id} className="admin-tag">{t.name}</em>)}</span>}
       onOpen={usr.isArchived ? undefined : () => handleStartEdit(usr)}
     >
       {usr.isArchived ? (
         <>
-          <button type="button" className="ad-btn is-small" onClick={() => handleRestore(usr.email)}>Restore</button>
-          <button type="button" className="ad-icon-btn is-danger" onClick={() => handleDelete(usr.email)} aria-label={`Delete ${usr.name || usr.email} for good`}><Trash2 size={18} aria-hidden="true" /></button>
+          <button type="button" className="admin-btn is-small" onClick={() => handleRestore(usr.email)}>Restore</button>
+          <button type="button" className="admin-icon-btn is-danger" onClick={() => handleDelete(usr.email)} aria-label={`Delete ${usr.name || usr.email} for good`}><Trash2 size={18} aria-hidden="true" /></button>
         </>
       ) : (
-        <button type="button" className="ad-icon-btn is-danger" onClick={() => handleDelete(usr.email)} aria-label={`Archive ${usr.name || usr.email}`} title="Archive"><Archive size={18} aria-hidden="true" /></button>
+        <button type="button" className="admin-icon-btn is-danger" onClick={() => handleDelete(usr.email)} aria-label={`Archive ${usr.name || usr.email}`} title="Archive"><Archive size={18} aria-hidden="true" /></button>
       )}
     </Row>
   );
@@ -297,10 +297,10 @@ const TeamMembersTab = ({ user }) => {
   return (
     <>
       <TabHead title="Team" text="Everyone with a profile here. Their tags decide what they can change.">
-        {subTab === 'members' && <button type="button" className="ad-btn is-main" onClick={handleStartAdd}><Plus size={18} aria-hidden="true" />Add person</button>}
+        {subTab === 'members' && <button type="button" className="admin-btn is-main" onClick={handleStartAdd}><Plus size={18} aria-hidden="true" />Add person</button>}
       </TabHead>
 
-      <div className="ad-tabs" role="group" aria-label="Team settings">
+      <div className="admin-tabs" role="group" aria-label="Team settings">
         {SUB_TABS.map(({ key, label }) => (
           <button key={key} type="button" aria-pressed={subTab === key} onClick={() => setSubTab(key)}>{label}</button>
         ))}
@@ -310,9 +310,9 @@ const TeamMembersTab = ({ user }) => {
       {subTab === 'fields' && <CustomFieldsTab />}
 
       {subTab === 'members' && joinRequests.length > 0 && (
-        <section className="ad-section">
+        <section className="admin-section">
           <h2>Asking to join</h2>
-          <ul className="ad-list">
+          <ul className="admin-list">
             {joinRequests.map(req => (
               <Row
                 key={req.id}
@@ -321,8 +321,8 @@ const TeamMembersTab = ({ user }) => {
                 title={req.name}
                 detail={[req.email, ...Object.entries(req.customFields || {}).map(([fieldId, value]) => `${customFields.find(f => f.id === fieldId)?.name || fieldId}: ${value}`)].join(', ')}
               >
-                <button type="button" className="ad-btn is-small is-main" onClick={() => handleAcceptRequest(req)}>Accept</button>
-                <button type="button" className="ad-btn is-small" onClick={() => handleRejectRequest(req)}>Turn down</button>
+                <button type="button" className="admin-btn is-small is-main" onClick={() => handleAcceptRequest(req)}>Accept</button>
+                <button type="button" className="admin-btn is-small" onClick={() => handleRejectRequest(req)}>Turn down</button>
               </Row>
             ))}
           </ul>
@@ -330,8 +330,8 @@ const TeamMembersTab = ({ user }) => {
       )}
 
       {subTab === 'members' && (
-        <section className="ad-section">
-          <div className="ad-filters">
+        <section className="admin-section">
+          <div className="admin-filters">
             <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or email" aria-label="Search people" />
             <select value={selectedTagFilter} onChange={(e) => setSelectedTagFilter(e.target.value)} aria-label="Show">
               <option value="all">Everyone</option>
@@ -343,8 +343,8 @@ const TeamMembersTab = ({ user }) => {
             </select>
           </div>
           {shown.length > 0
-            ? <ul className="ad-list">{shown.map(renderMember)}</ul>
-            : <p className="ad-empty">{selectedTagFilter === 'archived' && !search ? 'Nobody is archived.' : 'Nobody matches.'}</p>}
+            ? <ul className="admin-list">{shown.map(renderMember)}</ul>
+            : <p className="admin-empty">{selectedTagFilter === 'archived' && !search ? 'Nobody is archived.' : 'Nobody matches.'}</p>}
         </section>
       )}
 
@@ -375,7 +375,7 @@ const TeamMembersTab = ({ user }) => {
               onToggle={handleTagToggle}
               hint={describeAccess(permissionsFromTags(expandTagIds(formData.tags, tags), tags))}
             />
-          ) : <p className="ad-hint">There are no tags yet. Make them in Tags and access.</p>}
+          ) : <p className="admin-hint">There are no tags yet. Make them in Tags and access.</p>}
         </EditorPanel>
       )}
     </>

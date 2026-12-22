@@ -173,16 +173,16 @@ const EventsTab = ({ user }) => {
   return (
     <>
       <TabHead title="Events" text="Events move from upcoming to live to past by themselves, going by their dates in India time." page="/events">
-        <button type="button" className="ad-btn is-main" onClick={handleEventAdd}><Plus size={18} aria-hidden="true" />Add event</button>
+        <button type="button" className="admin-btn is-main" onClick={handleEventAdd}><Plus size={18} aria-hidden="true" />Add event</button>
       </TabHead>
 
-      {loading ? <p className="ad-loading">Loading…</p> : events.length === 0 && (
-        <p className="ad-empty">No events yet. Add the first one.</p>
+      {loading ? <p className="admin-loading">Loading…</p> : events.length === 0 && (
+        <p className="admin-empty">No events yet. Add the first one.</p>
       )}
       {[['Live now', groups.ongoing], ['Upcoming', groups.upcoming], ['Past', groups.past]].map(([title, list]) => list.length > 0 && (
-        <section key={title} className="ad-section">
+        <section key={title} className="admin-section">
           <h2>{title}</h2>
-          <ul className="ad-list">
+          <ul className="admin-list">
             {list.map((event) => (
               <Row
                 key={event.id}
@@ -202,21 +202,21 @@ const EventsTab = ({ user }) => {
       {editingEventId && (
         <EditorPanel title={editingEventId === 'new' ? 'Add event' : 'Edit event'} value={eventFormData} onSave={handleEventSave} onClose={() => setEditingEventId(null)} busy={uploading}>
           <Field label="Name" value={eventFormData.name} onChange={change('name')} required placeholder="Gravitas Drone Race" />
-          <div className="ad-pair">
+          <div className="admin-pair">
             <Field label="First day" type="date" value={eventFormData.startDate} onChange={change('startDate')} required />
             <Field label="Last day" type="date" value={eventFormData.endDate} onChange={change('endDate')} min={eventFormData.startDate || undefined} hint="Leave empty for a one-day event." />
           </div>
-          <div className="ad-pair">
+          <div className="admin-pair">
             <Field label="Starts at" type="time" value={eventFormData.startTime} onChange={change('startTime')} />
             <Field label="Ends at" type="time" value={eventFormData.endTime} onChange={change('endTime')} hint="Leave both empty for all day." />
           </div>
           <Field label="Short description" as="textarea" rows={3} value={eventFormData.description} onChange={change('description')} hint="Shown in the list of events." />
           <Field label="Full description" as="textarea" rows={6} value={eventFormData.longDescription} onChange={change('longDescription')} hint="Shown when someone opens the event. Leave an empty line between paragraphs." />
           <FileField label="Cover photo" value={eventFormData.image} onFiles={uploadCover} onLink={change('image')} uploading={uploading} blocked={nameFirst} />
-          <div className="ad-field">
+          <div className="admin-field">
             <FileField label="More photos" kind="photos" hint="Shown when someone opens the event." onFiles={uploadGallery} uploading={uploading} blocked={nameFirst} />
             {eventFormData.galleryImages.length > 0 && (
-              <ul className="ad-thumbs">
+              <ul className="admin-thumbs">
                 {eventFormData.galleryImages.map((url, i) => (
                   <li key={url}>
                     <img src={cloudinaryWidth(url, 300)} alt="" />
@@ -226,7 +226,7 @@ const EventsTab = ({ user }) => {
               </ul>
             )}
           </div>
-          <div className="ad-pair">
+          <div className="admin-pair">
             <Field label="Link (optional)" type="url" value={eventFormData.ctaUrl} onChange={change('ctaUrl')} placeholder="https://…" />
             <Field label="Link button says" as="select" value={eventFormData.ctaLabel} onChange={change('ctaLabel')} disabled={!eventFormData.ctaUrl}>
               <option value="register">Register</option>

@@ -653,29 +653,29 @@ const TeamTab = () => {
   return (
     <>
       <TabHead title="Board" text="Who is on the Board page. People on the current board are super admins here." page="/board">
-        {selectedTeamYear && <button type="button" className="ad-btn is-main" onClick={handleTeamMemberAdd}><Plus size={18} aria-hidden="true" />Add person</button>}
+        {selectedTeamYear && <button type="button" className="admin-btn is-main" onClick={handleTeamMemberAdd}><Plus size={18} aria-hidden="true" />Add person</button>}
       </TabHead>
 
-      <div className="ad-tabs" role="group" aria-label="Board year">
+      <div className="admin-tabs" role="group" aria-label="Board year">
         {teamYears.map(year => (
           <button key={year} type="button" aria-pressed={selectedTeamYear === year} onClick={() => setSelectedTeamYear(year)}>
             {formatBoardYear(year)}
-            {teamYearsData.find(y => y.year === year)?.isCurrent && <em className="ad-tag is-on">Current</em>}
+            {teamYearsData.find(y => y.year === year)?.isCurrent && <em className="admin-tag is-on">Current</em>}
           </button>
         ))}
         <button type="button" onClick={() => setNewTeamYear('')}><Plus size={16} aria-hidden="true" />Add year</button>
       </div>
 
-      {!selectedTeamYear && <p className="ad-empty">No boards yet. Add the first year.</p>}
+      {!selectedTeamYear && <p className="admin-empty">No boards yet. Add the first year.</p>}
 
-      {selectedTeamYear && yearMembers.length === 0 && <p className="ad-empty">Nobody is on the {formatBoardYear(selectedTeamYear)} board yet.</p>}
+      {selectedTeamYear && yearMembers.length === 0 && <p className="admin-empty">Nobody is on the {formatBoardYear(selectedTeamYear)} board yet.</p>}
 
       {CATEGORIES.map(({ key, name }) => {
         const members = yearMembers.filter(m => m.category === key);
         return members.length > 0 && (
-          <section key={key} className="ad-section">
+          <section key={key} className="admin-section">
             <h2>{name}</h2>
-            <ul className="ad-list is-columns">
+            <ul className="admin-list is-columns">
               {members.map(member => {
                 // Resolve user details
                 const resolvedUser = usersList.find(u => u.id === member.userId) || { name: member.name || 'Unknown person', image: member.image };
@@ -699,9 +699,9 @@ const TeamTab = () => {
       })}
 
       {selectedTeamYear && (
-        <section className="ad-section">
+        <section className="admin-section">
           <h2>The {formatBoardYear(selectedTeamYear)} board</h2>
-          <div className="ad-year">
+          <div className="admin-year">
             <FileField
               label="Senior core photo"
               hint="The group photo at the end of this board."
@@ -710,21 +710,21 @@ const TeamTab = () => {
               onRemove={selectedYearDoc?.seniorCorePhoto ? handleDeleteSeniorCore : undefined}
               uploading={uploading}
             />
-            <div className="ad-actions">
+            <div className="admin-actions">
               {selectedYearDoc?.isCurrent ? (
                 <div>
                   <p><strong>Tags look wrong?</strong>Gives everyone on this board the Board tag and access again, and takes it from people who left.</p>
-                  <button type="button" className="ad-btn" onClick={handleSyncBoardTags} disabled={isBusy}>{isBusy ? 'Working…' : 'Fix the tags'}</button>
+                  <button type="button" className="admin-btn" onClick={handleSyncBoardTags} disabled={isBusy}>{isBusy ? 'Working…' : 'Fix the tags'}</button>
                 </div>
               ) : (
                 <div>
                   <p><strong>Make this the current board</strong>Its members become super admins, and the board before it becomes ex-board.</p>
-                  <button type="button" className="ad-btn" onClick={() => handleMakeCurrent(selectedTeamYear)} disabled={isBusy}>{isBusy ? 'Working…' : 'Make it current'}</button>
+                  <button type="button" className="admin-btn" onClick={() => handleMakeCurrent(selectedTeamYear)} disabled={isBusy}>{isBusy ? 'Working…' : 'Make it current'}</button>
                 </div>
               )}
               <div>
                 <p><strong>Delete this board</strong>Removes the year and everyone on it. Their profiles stay.</p>
-                <button type="button" className="ad-btn is-danger" onClick={() => handleDeleteYear(selectedTeamYear)} disabled={isBusy}>Delete</button>
+                <button type="button" className="admin-btn is-danger" onClick={() => handleDeleteYear(selectedTeamYear)} disabled={isBusy}>Delete</button>
               </div>
             </div>
           </div>
@@ -750,33 +750,33 @@ const TeamTab = () => {
       {editingTeamMemberId && (
         <EditorPanel title={editingTeamMemberId === 'new' ? 'Add person' : 'Edit person'} value={teamMemberFormData} onSave={handleTeamMemberSave} onClose={() => setEditingTeamMemberId(null)}>
           {teamMemberFormData.userId ? (
-            <div className="ad-field">
-              <span className="ad-label">Person</span>
-              <ul className="ad-list">
+            <div className="admin-field">
+              <span className="admin-label">Person</span>
+              <ul className="admin-list">
                 <Row
                   picture={chosenUser?.image || <User size={20} aria-hidden="true" />}
                   shape="round"
                   title={chosenUser?.name || teamMemberFormData.userId}
                   detail={chosenUser ? chosenUser.email || chosenUser.id : 'No profile with this email'}
                 >
-                  <button type="button" className="ad-btn is-small" onClick={() => change('userId')('')}>Change</button>
+                  <button type="button" className="admin-btn is-small" onClick={() => change('userId')('')}>Change</button>
                 </Row>
               </ul>
-              <p className="ad-hint">Their photo, name and links come from their profile.</p>
+              <p className="admin-hint">Their photo, name and links come from their profile.</p>
             </div>
           ) : (
-            <div className="ad-field">
+            <div className="admin-field">
               <Field label="Person" type="search" value={userSearchQuery} onChange={setUserSearchQuery} placeholder="Search by name or email" />
-              <ul className="ad-list is-scrolling">
+              <ul className="admin-list is-scrolling">
                 {filteredUsers.map(u => (
                   <Row key={u.id} picture={u.image || <User size={20} aria-hidden="true" />} shape="round" title={u.name || u.id} detail={u.email || u.id} openLabel="Choose" onOpen={() => change('userId')(u.id)} />
                 ))}
               </ul>
-              {filteredUsers.length === 0 && <p className="ad-hint">Nobody matches. People need a profile first; add them in Team.</p>}
+              {filteredUsers.length === 0 && <p className="admin-hint">Nobody matches. People need a profile first; add them in Team.</p>}
             </div>
           )}
           <Field label="Role" value={teamMemberFormData.role} onChange={change('role')} required placeholder="Captain" />
-          <div className="ad-pair">
+          <div className="admin-pair">
             <Field label="Group" as="select" value={teamMemberFormData.category} onChange={change('category')}>
               {CATEGORIES.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}
             </Field>

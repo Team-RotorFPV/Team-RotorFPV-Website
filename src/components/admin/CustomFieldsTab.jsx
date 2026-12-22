@@ -63,13 +63,13 @@ const CustomFieldsTab = () => {
   };
 
   return (
-    <section className="ad-section">
+    <section className="admin-section">
       <header>
         <p>What everyone fills in on their profile, besides their name and room number.</p>
-        <button type="button" className="ad-btn" onClick={() => open('new', EMPTY_FIELD)}><Plus size={18} aria-hidden="true" />Add question</button>
+        <button type="button" className="admin-btn" onClick={() => open('new', EMPTY_FIELD)}><Plus size={18} aria-hidden="true" />Add question</button>
       </header>
 
-      <ul className="ad-list">
+      <ul className="admin-list">
         {['Name', 'Room number'].map(name => (
           <Row key={name} picture={<Lock size={18} aria-hidden="true" />} shape="round" title={name} detail="Always there" />
         ))}

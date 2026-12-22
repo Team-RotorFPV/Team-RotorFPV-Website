@@ -50,15 +50,15 @@ const TrafficTab = () => {
   return (
     <>
       <TabHead title="Traffic" text="Who opens the website. Visits to this admin are not counted.">
-        <button type="button" onClick={load} className="ad-btn" disabled={loading}><RefreshCw size={16} aria-hidden="true" />{loading ? 'Loading…' : 'Refresh'}</button>
+        <button type="button" onClick={load} className="admin-btn" disabled={loading}><RefreshCw size={16} aria-hidden="true" />{loading ? 'Loading…' : 'Refresh'}</button>
       </TabHead>
 
-      {error && <p className="ad-empty">{error}</p>}
-      {loading && !data && <p className="ad-loading">Loading…</p>}
+      {error && <p className="admin-empty">{error}</p>}
+      {loading && !data && <p className="admin-loading">Loading…</p>}
 
       {data && (
         <>
-          <dl className="ad-numbers ad-glass">
+          <dl className="admin-numbers admin-glass">
             {stats.map((s) => (
               <div key={s.label}>
                 <dt>{s.label}</dt>
@@ -68,16 +68,16 @@ const TrafficTab = () => {
           </dl>
 
           {data.windowCapped && (
-            <p className="ad-hint">
+            <p className="admin-hint">
               The countries and visits below come from the latest {data.scannedWindow.toLocaleString('en-IN')} page views.
             </p>
           )}
 
-          <div className="ad-traffic">
-            <section className="ad-section">
+          <div className="admin-traffic">
+            <section className="admin-section">
               <h2>Countries</h2>
-              {data.byCountry.length === 0 ? <p className="ad-empty">Nobody has visited yet.</p> : (
-                <ul className="ad-bars ad-glass">
+              {data.byCountry.length === 0 ? <p className="admin-empty">Nobody has visited yet.</p> : (
+                <ul className="admin-bars admin-glass">
                   {data.byCountry.map((c) => (
                     <li key={c.country}>
                       <span>{countryName(c.country)}</span>
@@ -89,10 +89,10 @@ const TrafficTab = () => {
               )}
             </section>
 
-            <section className="ad-section">
+            <section className="admin-section">
               <h2>Latest visits</h2>
-              {data.recent.length === 0 ? <p className="ad-empty">Nobody has visited yet.</p> : (
-                <div className="ad-table ad-glass">
+              {data.recent.length === 0 ? <p className="admin-empty">Nobody has visited yet.</p> : (
+                <div className="admin-table admin-glass">
                   <table>
                     <thead>
                       <tr>

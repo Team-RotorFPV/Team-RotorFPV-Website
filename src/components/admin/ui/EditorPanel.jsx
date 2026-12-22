@@ -41,8 +41,8 @@ const EditorPanel = ({ title, value, onSave, onClose, saveLabel = 'Save', busy, 
   return (
     <dialog
       ref={dialogRef}
-      className="ad-panel"
-      aria-labelledby="ad-panel-title"
+      className="admin-panel"
+      aria-labelledby="admin-panel-title"
       onCancel={(e) => {
         if (e.target !== e.currentTarget) return; // a file picker inside was cancelled
         e.preventDefault();
@@ -52,15 +52,15 @@ const EditorPanel = ({ title, value, onSave, onClose, saveLabel = 'Save', busy, 
     >
       <form onSubmit={handleSubmit}>
         <header>
-          <h2 id="ad-panel-title">{title}</h2>
-          <button type="button" className="ad-icon-btn" onClick={close} aria-label="Close"><X size={20} aria-hidden="true" /></button>
+          <h2 id="admin-panel-title">{title}</h2>
+          <button type="button" className="admin-icon-btn" onClick={close} aria-label="Close"><X size={20} aria-hidden="true" /></button>
         </header>
-        <div className="ad-panel-body">{children}</div>
+        <div className="admin-panel-body">{children}</div>
         <footer>
           <Messages />
-          <div className="ad-buttons">
-            <button type="button" className="ad-btn" onClick={close}>Cancel</button>
-            <button type="submit" className="ad-btn is-main" disabled={saving || busy}>
+          <div className="admin-buttons">
+            <button type="button" className="admin-btn" onClick={close}>Cancel</button>
+            <button type="submit" className="admin-btn is-main" disabled={saving || busy}>
               {saving ? 'Saving…' : busy ? 'Uploading…' : saveLabel}
             </button>
           </div>
