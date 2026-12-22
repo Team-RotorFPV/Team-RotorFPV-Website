@@ -246,7 +246,7 @@ const GateHero = ({ content, loading, heroRef, children }) => {
           {SCENES.map(({ photo }, i) => (
             <div key={photo} className="gate-scene">
               <img src={content.photos[photo].url} alt="" decoding="async" fetchPriority={i === 0 ? 'high' : 'auto'} onError={(e) => showOriginal(e, ORIGINAL_HOME.photos[photo].url)} />
-              {i === CRASH && <video src={content.crashVideoUrl} muted loop playsInline preload="auto" onError={(e) => showOriginal(e, ORIGINAL_HOME.crashVideoUrl)} />}
+              {i === CRASH && <video src={content.crashVideoUrl} muted loop playsInline preload={flying ? 'auto' : 'none'} onError={(e) => showOriginal(e, ORIGINAL_HOME.crashVideoUrl)} />}
             </div>
           ))}
           <svg className="gate-frame">

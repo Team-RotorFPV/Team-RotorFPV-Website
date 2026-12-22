@@ -85,7 +85,7 @@ function AppContent() {
       {isMobile ? <MobileNav /> : <Navbar />}
       <ViewDropdown />
       <main>
-        <ErrorBoundary>
+        <ErrorBoundary resetKey={location.pathname}>
           <Suspense fallback={null}>
             <Routes>
               <Route path="/" element={<Home />} />

@@ -6,6 +6,7 @@ import { Award, CalendarDays, ChartNoAxesColumn, Drone, Handshake, House, Images
 import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { API_URL } from '../lib/adminApi';
+import ErrorBoundary from '../components/ErrorBoundary';
 import AdminNav from '../components/admin/AdminNav';
 import HomeSettingsTab from '../components/admin/HomeSettingsTab';
 import EventsTab from '../components/admin/EventsTab';
@@ -289,7 +290,9 @@ const Admin = () => {
       {user && !loading ? (
         <div className="admin-shell">
           <AdminNav user={user} profile={userProfile} groups={groups} active={activeTab} onOpen={openTab} onSignOut={handleLogout} />
-          <div className="admin-content" key={activeTab}>{renderActiveTab()}</div>
+          <div className="admin-content" key={activeTab}>
+            <ErrorBoundary>{renderActiveTab()}</ErrorBoundary>
+          </div>
         </div>
       ) : (
         <div className="admin-gate"><div className="admin-glass">{renderGate()}</div></div>

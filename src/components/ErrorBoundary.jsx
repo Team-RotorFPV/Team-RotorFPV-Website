@@ -2,7 +2,9 @@ import React from 'react';
 
 // Catches render/runtime errors in a subtree (e.g. a lazy-loaded 3D experience
 // failing to load) and shows a visible fallback instead of a blank screen.
-// Pass `fallback` to customize, or `onReset` to wire a retry action.
+// Pass `fallback` to customize, or `onReset` to wire a retry action. Without one,
+// "Try again" reloads: a page file that failed to load is not asked for twice.
+// A new `resetKey` (such as another page's address) clears the error.
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
@@ -17,9 +19,17 @@ class ErrorBoundary extends React.Component {
     console.error('ErrorBoundary caught an error:', error, info);
   }
 
+  componentDidUpdate(prevProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) this.setState({ hasError: false });
+  }
+
   handleReset = () => {
+    if (!this.props.onReset) {
+      window.location.reload();
+      return;
+    }
     this.setState({ hasError: false });
-    this.props.onReset?.();
+    this.props.onReset();
   };
 
   render() {

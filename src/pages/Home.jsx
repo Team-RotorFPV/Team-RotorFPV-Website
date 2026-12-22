@@ -45,6 +45,7 @@ const Home = () => {
   const now = useEventNow();
   const isMobile = useIsMobile();
   const [gateHero] = useState(wantsMotion);
+  const [scrolled, setScrolled] = useState(false);
   const location = useLocation();
 
   // Links to /#contact, from any page, land on that section.
@@ -73,6 +74,7 @@ const Home = () => {
       const distance = window.innerHeight * 0.6; // fully faded after ~60vh
       const progress = Math.min(1, Math.max(0, window.scrollY / distance));
       el.style.setProperty('--hero-scroll', progress.toString());
+      if (window.scrollY > 0) setScrolled(true);
     };
 
     update();
@@ -150,11 +152,15 @@ const Home = () => {
     </div>
   );
 
+  // The flight covers this video, so it waits for the first scroll. Loading it
+  // at once held up the photos.
   const backdrop = (
     <div className="video-background">
-      <video key={videoSrc} autoPlay loop muted playsInline onError={handleVideoError}>
-        <source src={videoSrc} />
-      </video>
+      {(!gateHero || scrolled) && (
+        <video key={videoSrc} autoPlay loop muted playsInline onError={handleVideoError}>
+          <source src={videoSrc} />
+        </video>
+      )}
       <div className="video-overlay"></div>
     </div>
   );
