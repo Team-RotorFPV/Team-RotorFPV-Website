@@ -67,7 +67,6 @@
   background: rgba(13, 30, 56, 0.55);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }
 
 /* ── Buttons ── */
@@ -970,7 +969,6 @@ html:has(.ad-panel[open]) {
   border-width: 0 0 0 1px !important;
   background: rgba(10, 23, 44, 0.94);
   backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
   box-shadow: -30px 0 80px rgba(0, 0, 0, 0.5);
   animation: ad-panel-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
