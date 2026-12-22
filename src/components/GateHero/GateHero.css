@@ -1,6 +1,5 @@
-/* The motto in the wide, heavy cut of the site's motto font (Roboto Flex), like
-   the title card of the team video. Only this one cut is downloaded. */
-@import url('https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@72,130,850&display=swap');
+/* The motto is in the wide, heavy cut of the site's motto font (Roboto Flex, from
+   index.html), like the title card of the team video. */
 
 .gate-track {
   position: relative;

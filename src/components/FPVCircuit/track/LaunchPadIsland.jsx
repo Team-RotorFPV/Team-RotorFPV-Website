@@ -64,7 +64,7 @@ export const YearMonument = ({ year, position }) => {
               color="#EAEAEA"
               anchorX="center"
               anchorY="middle"
-              font="https://fonts.gstatic.com/s/inter/v12/UcCO3FwrK3iLTeHuS_fvQtMwCp50KnMw2boKoduKmMEVuLyfAZ9hjp-Ek-_EeA.woff"
+              font="/fonts/inter.woff"
             >
               {char}
             </Text>

@@ -165,8 +165,11 @@ export default function DroneRunway({ drones, isMobile, onExplore, paused }) {
     const ro = new ResizeObserver(fitNames);
     if (copyRef.current) ro.observe(copyRef.current);
     if (stageRef.current) ro.observe(stageRef.current);
-    document.fonts?.ready.then(fitNames);
-    return () => ro.disconnect();
+    document.fonts?.addEventListener('loadingdone', fitNames);
+    return () => {
+      ro.disconnect();
+      document.fonts?.removeEventListener('loadingdone', fitNames);
+    };
   }, [fitNames, stageRef]);
 
   return (

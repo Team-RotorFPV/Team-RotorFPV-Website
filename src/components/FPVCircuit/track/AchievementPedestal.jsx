@@ -45,7 +45,7 @@ export const YearMonument = ({ year, position }) => {
         anchorX="center"
         anchorY="middle"
         letterSpacing={0.05}
-        font="https://fonts.gstatic.com/s/inter/v12/UcCO3FwrK3iLTeHuS_fvQtMwCp50KnMw2boKoduKmMEVuLyfAZ9hjp-Ek-_EeA.woff"
+        font="/fonts/inter.woff"
       >
         {year}
       </Text>
@@ -57,7 +57,7 @@ export const YearMonument = ({ year, position }) => {
         anchorX="center"
         anchorY="middle"
         letterSpacing={0.2}
-        font="https://fonts.gstatic.com/s/inter/v12/UcCO3FwrK3iLTeHuS_fvQtMwCp50KnMw2boKoduKmMEVuLyfAZ9hjp-Ek-_EeA.woff"
+        font="/fonts/inter.woff"
       >
         ACHIEVEMENTS
       </Text>
@@ -80,7 +80,7 @@ export const TrackComplete = ({ position }) => {
         anchorX="center"
         anchorY="middle"
         letterSpacing={0.1}
-        font="https://fonts.gstatic.com/s/inter/v12/UcCO3FwrK3iLTeHuS_fvQtMwCp50KnMw2boKoduKmMEVuLyfAZ9hjp-Ek-_EeA.woff"
+        font="/fonts/inter.woff"
       >
         TRACK COMPLETE
       </Text>
