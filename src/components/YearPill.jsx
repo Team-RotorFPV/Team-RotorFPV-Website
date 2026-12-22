@@ -38,6 +38,7 @@ const YearPill = ({ years, active, onSelect }) => {
               key={year}
               type="button"
               className="fa-cylinder-item"
+              tabIndex={Math.abs(offset) < 2 ? undefined : -1}
               aria-current={offset === 0 ? 'true' : undefined}
               style={{
                 transform: `rotateX(${-offset * 45}deg) translateZ(25px)`,

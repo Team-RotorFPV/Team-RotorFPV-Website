@@ -70,16 +70,19 @@ function AppContent() {
   return (
     <>
       <div className="app-background">
+        {/* Only decoration: without it, the page must still show. */}
         {showSilk && (
-          <Suspense fallback={null}>
-            <Silk
-              speed={3.7}
-              scale={1}
-              color="#022e5223"
-              noiseIntensity={1.3}
-              rotation={0}
-            />
-          </Suspense>
+          <ErrorBoundary fallback={<></>}>
+            <Suspense fallback={null}>
+              <Silk
+                speed={3.7}
+                scale={1}
+                color="#022e5223"
+                noiseIntensity={1.3}
+                rotation={0}
+              />
+            </Suspense>
+          </ErrorBoundary>
         )}
       </div>
       {isMobile ? <MobileNav /> : <Navbar />}

@@ -198,6 +198,14 @@ const Masonry = ({
             onMouseEnter={e => handleMouseEnter(e, item)}
             onMouseLeave={e => handleMouseLeave(e, item)}
             onClick={() => onImageClick && onImageClick(item)}
+            onKeyDown={e => {
+              if (!onImageClick || (e.key !== 'Enter' && e.key !== ' ')) return;
+              e.preventDefault();
+              onImageClick(item);
+            }}
+            role={onImageClick && 'button'}
+            tabIndex={onImageClick && 0}
+            aria-label={onImageClick && 'Enlarge photo'}
             style={{ cursor: onImageClick ? 'pointer' : 'default' }}
           >
             <TiltedCard

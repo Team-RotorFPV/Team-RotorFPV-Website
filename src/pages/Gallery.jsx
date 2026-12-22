@@ -123,6 +123,14 @@ const Gallery = () => {
     };
   }, []);
 
+  // The phone's viewer closes on Escape by itself.
+  useEffect(() => {
+    if (!selectedImage || isMobile) return undefined;
+    const onKeyDown = (e) => { if (e.key === 'Escape') setSelectedImage(null); };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [selectedImage, isMobile]);
+
   if (loadingHero) {
     return <div className="gallery-page" style={{ height: '100vh' }}></div>;
   }

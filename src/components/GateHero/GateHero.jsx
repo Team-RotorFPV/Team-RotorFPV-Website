@@ -194,6 +194,11 @@ const GateHero = ({ content, loading, heroRef, children }) => {
     };
 
     const tick = (now) => {
+      // A window that is still opening can have no size, and nothing can be placed in that.
+      if (!stage.clientWidth || !window.innerHeight) {
+        frame = requestAnimationFrame(tick);
+        return;
+      }
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const goal = target();

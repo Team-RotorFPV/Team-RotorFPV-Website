@@ -110,6 +110,8 @@ const formatBoardYear = (year) => {
   return year;
 };
 
+const LOAD_ERROR = "Couldn't load the board. Please refresh to try again.";
+
 const Board = () => {
   const [teamData, setTeamData] = useState({});
   const [years, setYears] = useState([]);
@@ -158,7 +160,7 @@ const Board = () => {
       }
     }, (err) => {
       console.error('Error fetching team_years:', err);
-      setError('Error fetching years: ' + err.message);
+      setError(LOAD_ERROR);
       setLoading(false);
     });
     unsubs.push(unsubYears);
@@ -216,7 +218,7 @@ const Board = () => {
       setLoading(false);
     }, (err) => {
       console.error('Error fetching team_members:', err);
-      setError('Error fetching members: ' + err.message);
+      setError(LOAD_ERROR);
       setLoading(false);
     });
     unsubs.push(unsubMembers);

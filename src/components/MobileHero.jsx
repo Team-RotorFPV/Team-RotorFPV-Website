@@ -57,7 +57,7 @@ const MobileHero = ({ videoSrc, onVideoError, heroRef, children }) => {
         painted = now;
       }
 
-      if (!touchingRef.current) {
+      if (!touchingRef.current && heroRef.current) {
         const hero = heroRef.current.getBoundingClientRect();
         const word = words[current].getBoundingClientRect();
         const across = 0.1 + 0.8 * ((t % BEAT) / BEAT);
