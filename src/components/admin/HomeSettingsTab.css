@@ -51,8 +51,13 @@
 .ad-shot strong {
   bottom: 34px;
   color: #fff;
-  font: 850 1.3rem/1.1 'Roboto Flex', 'Outfit', sans-serif;
+  /* Written out, not as one font line: the build would fold the 130% into that,
+     and browsers then drop the whole line. */
+  font-family: 'Roboto Flex', 'Outfit', sans-serif;
+  font-size: 1.3rem;
+  font-weight: 850;
   font-stretch: 130%;
+  line-height: 1.1;
   text-transform: uppercase;
 }
 
