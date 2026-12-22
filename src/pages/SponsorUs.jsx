@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { lazy, Suspense, useState, useEffect } from 'react';
 import { collection, query, orderBy, onSnapshot, doc } from 'firebase/firestore';
 import { useNavigate } from 'react-router-dom';
 import { db } from '../firebase';
@@ -8,7 +8,10 @@ import LogoLoop from '../components/LogoLoop';
 import { Cpu, Code, Factory } from 'lucide-react';
 import Seo from '../components/Seo';
 import { useIsMobile } from '../hooks/useIsMobile';
+import { SPONSOR_PARTS } from '../lib/sponsorParts';
 import './SponsorUs.css';
+
+const SponsorRig = lazy(() => import('../components/SponsorRig/SponsorRig'));
 
 // The admin writes each reason as "1.Brand Visibility – Showcase your logo…".
 // Phones show the first part as a heading, which breaks up the wall of text.
@@ -132,6 +135,10 @@ const SponsorUs = () => {
   // The contact form now lives on the home page, which scrolls to it.
   const goToContact = () => navigate('/#contact');
 
+  const suppliers = sponsors
+    .filter((s) => SPONSOR_PARTS[s.name])
+    .map((s) => ({ ...s, ...SPONSOR_PARTS[s.name] }));
+
   const helpOptions = [
     {
       title: "Technical Collaboration",
@@ -243,6 +250,12 @@ const SponsorUs = () => {
             </div>
           </SpotlightCard>
         </section>
+
+        {suppliers.length > 0 && (
+          <Suspense fallback={null}>
+            <SponsorRig suppliers={suppliers} />
+          </Suspense>
+        )}
 
         {/* Our Sponsors Grid */}
         <h2 className="year-title" style={{ marginTop: '60px' }}>

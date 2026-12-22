@@ -2,6 +2,7 @@
   min-height: 100vh;
   padding-top: 50px;
   padding-bottom: 80px;
+  width: 100%; /* the card rows measure this, so it can't shrink to fit them */
   max-width: 1650px;
   margin: 0 auto;
   position: relative;
@@ -53,8 +54,7 @@
   margin-bottom: 60px;
 }
 
-/* One locked row of member cards; Board.jsx sizes the gap and max width to
-   the scaled card size, so the row only wraps past MAX_COLS cards. */
+/* Member cards; Board.jsx sets the max width, which decides where rows break. */
 .board-row {
   display: flex;
   flex-wrap: wrap;
@@ -101,17 +101,6 @@
   padding: 20px 15px 25px 15px;
   width: 100%;
   height: 100%;
-}
-
-.tilted-card-name-overlay {
-  position: absolute;
-  top: 15px;
-  left: 15px;
-  color: white;
-  font-weight: 700;
-  font-size: 1.1rem;
-  text-shadow: 0 2px 4px rgba(0,0,0,0.8);
-  font-family: 'Inter', sans-serif;
 }
 
 .member-info-below {

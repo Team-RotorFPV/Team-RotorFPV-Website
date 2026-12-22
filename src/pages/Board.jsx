@@ -35,10 +35,6 @@ const MemberCard = ({ member }) => {
           scaleOnHover={1.05}
           showMobileWarning={false}
           showTooltip={false}
-          displayOverlayContent={true}
-          overlayContent={
-            <div className="tilted-card-name-overlay">{member.name}</div>
-          }
         />
         <div className={`member-info-below ${member.jobTitle ? 'has-job-title' : ''}`}>
           <h3 className="member-name-text">{member.name}</h3>
@@ -62,16 +58,15 @@ const MemberCard = ({ member }) => {
   );
 };
 
-// Member cards are designed at a fixed size. Each section keeps a locked
-// layout (one row of up to MAX_COLS cards; phones use MobileBoard) and the cards
-// scale down as a whole to fit, instead of wrapping into new rows. Every
-// section uses the same scale — the one the widest row needs — so all cards on
-// the page stay the same size.
+// Member cards are designed at CARD_W and scaled as a whole. A row takes as many
+// as fit at MIN_W, then they grow to fill it, up to MAX_W. Every section on the
+// page uses the same size. Phones use MobileBoard.
 const CARD_W = 250;
-const CARD_GAP = 50;
-const MAX_COLS = 5;
+const MIN_W = 280;
+const MAX_W = 320;
+const CARD_GAP = 36;
 
-const CardRow = ({ members, className, scaleCols }) => {
+const CardRow = ({ members, className }) => {
   const frameRef = useRef(null);
   const [width, setWidth] = useState(0);
 
@@ -84,17 +79,18 @@ const CardRow = ({ members, className, scaleCols }) => {
     return () => ro.disconnect();
   }, []);
 
-  const cols = Math.min(members.length, MAX_COLS);
-  const rowWidth = cols * CARD_W + (cols - 1) * CARD_GAP;
-  const fitCols = Math.min(scaleCols, MAX_COLS);
-  const fitWidth = fitCols * CARD_W + (fitCols - 1) * CARD_GAP;
-  const scale = width && fitCols ? Math.min(1, width / fitWidth) : 1;
+  const fitCols = Math.max(1, Math.floor((width + CARD_GAP) / (MIN_W + CARD_GAP)));
+  const cardWidth = Math.min(MAX_W, (width - (fitCols - 1) * CARD_GAP) / fitCols);
+  const scale = width ? cardWidth / CARD_W : 1;
+  // Split people evenly over the rows: 4 people are 2 + 2, not 3 + 1.
+  const rows = Math.ceil(members.length / fitCols);
+  const cols = Math.ceil(members.length / rows);
 
   return (
     <div ref={frameRef} className={className}>
       <div
         className="board-row"
-        style={{ gap: CARD_GAP * scale, maxWidth: rowWidth * scale + 1 }}
+        style={{ gap: CARD_GAP, maxWidth: cols * cardWidth + (cols - 1) * CARD_GAP + 1 }}
       >
         {members.map((member) => (
           // zoom (unlike transform: scale) shrinks the card's layout box too.
@@ -386,8 +382,6 @@ const Board = () => {
   }
 
   const activeData = teamData[activeYear] || { leaders: [], technical: [], essential: [] };
-  // Widest section decides the shared card scale (see CardRow).
-  const scaleCols = Math.max(activeData.leaders.length, activeData.technical.length, activeData.essential.length);
 
   const activeIndex = years.indexOf(activeYear);
   const seo = <Seo description="Meet the team behind Team RotorFPV — the management, technical, and essential members driving VIT's FPV drone racing team." />;
@@ -422,13 +416,13 @@ const Board = () => {
           </h2>
           
           {activeData.leaders.length > 0 && <h3 className="section-heading">Management</h3>}
-          <CardRow members={activeData.leaders} className="team-leaders" scaleCols={scaleCols} />
+          <CardRow members={activeData.leaders} className="team-leaders" />
           
           {activeData.technical.length > 0 && <h3 className="section-heading">Technical</h3>}
-          <CardRow members={activeData.technical} className="team-grid" scaleCols={scaleCols} />
+          <CardRow members={activeData.technical} className="team-grid" />
 
           {activeData.essential.length > 0 && <h3 className="section-heading">Essential</h3>}
-          <CardRow members={activeData.essential} className="team-grid" scaleCols={scaleCols} />
+          <CardRow members={activeData.essential} className="team-grid" />
 
           {teamYearsData[activeYear]?.seniorCorePhoto && (
             <>

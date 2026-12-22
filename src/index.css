@@ -77,6 +77,27 @@ main {
   pointer-events: none;
 }
 
+/* The smoked glass of the Board's member cards, as a class for cards that size
+   to their content. The shadow is the one under the achievement photos. */
+.m-glass {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 15px;
+  background: rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow:
+    0 20px 60px rgba(0, 0, 0, 0.6),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* A competition result, such as "Champions" or "2nd runner-up". */
+.result-text {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 800;
+  color: #d3e9ff;
+}
+
 /* ── Phones ──
    Shared pieces for the phone layouts (max-width 768px, the same breakpoint as
    useIsMobile). */
@@ -88,20 +109,6 @@ main {
 
   main {
     padding-top: var(--m-nav);
-  }
-
-  /* The smoked glass of the Board's member cards, as a class for cards that size
-     to their content. The shadow is the one under the achievement photos. */
-  .m-glass {
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 15px;
-    background: rgba(255, 255, 255, 0.1);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    box-shadow:
-      0 20px 60px rgba(0, 0, 0, 0.6),
-      inset 0 1px 0 rgba(255, 255, 255, 0.2),
-      inset 0 -1px 0 rgba(255, 255, 255, 0.1);
   }
 
   .m-title {

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import VariableProximity from './VariableProximity';
+import { paintStatic, STATIC_FRAME_MS } from '../lib/videoStatic';
 import './MobileHero.css';
 
 const REEL = '/TRFPV_Assets/hero-reel-mobile.mp4';
@@ -14,26 +15,8 @@ const SIGNAL_LOST = 1.75;
 
 const STATIC_W = 130;
 const STATIC_H = 280;
-const STATIC_FRAME_MS = 60;
 
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-// Analog video noise: grey snow with a few brighter tearing lines.
-function paintStatic(ctx, image) {
-  const { data } = image;
-  for (let y = 0; y < STATIC_H; y++) {
-    const tear = Math.random() < 0.04 ? 80 : 0;
-    for (let x = 0; x < STATIC_W; x++) {
-      const i = (y * STATIC_W + x) * 4;
-      const v = 30 + Math.random() * 130 + tear;
-      data[i] = v;
-      data[i + 1] = v + 6;
-      data[i + 2] = v + 14;
-      data[i + 3] = 255;
-    }
-  }
-  ctx.putImageData(image, 0, 0);
-}
 
 /**
  * Phone home page hero: the desktop's motto over the page's fixed video. A

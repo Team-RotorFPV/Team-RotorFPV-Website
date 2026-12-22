@@ -1,0 +1,112 @@
+/* Sponsors beside the 3D drone their parts fly on. */
+.sponsor-rig {
+  margin-bottom: 80px;
+}
+
+.sponsor-rig-grid {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  gap: 40px;
+  align-items: center;
+}
+
+.sponsor-rig ul {
+  display: grid;
+  gap: 16px;
+  list-style: none;
+}
+
+.sponsor-rig button {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  padding: 16px 20px;
+  color: #c4d7ec;
+  font: 500 1rem/1.4 'Inter', sans-serif;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.3s ease, border-color 0.3s ease;
+}
+
+.sponsor-rig button.m-glass {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+
+.sponsor-rig button:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.sponsor-rig button[aria-pressed='true'] {
+  border-color: var(--accent-blue);
+  background: rgba(56, 189, 248, 0.16);
+}
+
+.sponsor-rig button:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 3px;
+}
+
+.sponsor-rig button img {
+  flex: none;
+  width: 84px;
+  height: 44px;
+  object-fit: contain;
+}
+
+.sponsor-rig button strong {
+  display: block;
+  color: #fff;
+  font: 600 1.25rem/1.3 'Outfit', sans-serif;
+}
+
+.sponsor-rig-stage {
+  position: relative;
+  height: clamp(380px, 44vw, 620px);
+  background: radial-gradient(46% 46% at 50% 54%, rgba(20, 84, 150, 0.45), transparent);
+}
+
+.sponsor-rig-stage svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.sponsor-rig-stage line {
+  stroke: rgba(56, 189, 248, 0.7);
+}
+
+.sponsor-rig-stage circle {
+  fill: var(--accent-blue);
+  stroke: rgba(56, 189, 248, 0.3);
+  stroke-width: 6;
+}
+
+.sponsor-rig-stage p {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  right: 0;
+  color: #fff;
+  font: 700 2rem/1.25 'Outfit', sans-serif;
+  text-align: center;
+  pointer-events: none;
+}
+
+@media (max-width: 768px) {
+  .sponsor-rig-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .sponsor-rig-stage {
+    order: -1;
+    height: 90vw;
+  }
+
+  .sponsor-rig-stage p {
+    font-size: 1.6rem;
+  }
+}

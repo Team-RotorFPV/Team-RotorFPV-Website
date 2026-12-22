@@ -7,6 +7,8 @@ import ShinyText from '../components/ShinyText';
 import LogoLoop from '../components/LogoLoop';
 import MobileHero from '../components/MobileHero';
 import MobileResults from '../components/MobileResults';
+import GateHero from '../components/GateHero/GateHero';
+import Wins from '../components/GateHero/Wins';
 import Seo from '../components/Seo';
 import useEventNow from '../hooks/useEventNow';
 import { useIsMobile } from '../hooks/useIsMobile';
@@ -16,6 +18,10 @@ import './Home.css';
 
 // A compressed copy of Teamvideo.mp4 without sound (8.5 MB instead of 42 MB).
 const DEFAULT_VIDEO = '/TRFPV_Assets/Teamvideo-web.mp4';
+
+// People who asked for less motion get the plain hero, the motto over the team
+// video, instead of the flight through the gates.
+const wantsMotion = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const isMediaUrl = (value) => {
   if (typeof value !== 'string') return false;
@@ -64,6 +70,7 @@ const Home = () => {
   const [status, setStatus] = useState({ loading: false, success: false, error: '' });
   const now = useEventNow();
   const isMobile = useIsMobile();
+  const [gateHero] = useState(wantsMotion);
   const location = useLocation();
 
   // Links to /#contact, from any page, land on that section.
@@ -188,6 +195,15 @@ const Home = () => {
     </div>
   );
 
+  const backdrop = (
+    <div className="video-background">
+      <video key={videoSrc} autoPlay loop muted playsInline onError={handleVideoError}>
+        <source src={videoSrc} />
+      </video>
+      <div className="video-overlay"></div>
+    </div>
+  );
+
   return (
     <>
       <Seo description="Team RotorFPV is VIT's premier FPV drone racing and engineering team — we design, build, and fly high-performance racing drones and compete nationally and internationally." />
@@ -202,31 +218,34 @@ const Home = () => {
           </MobileHero>
           <MobileResults />
         </>
+      ) : gateHero ? (
+        <>
+          {backdrop}
+          <GateHero heroRef={containerRef}>{ticker}</GateHero>
+        </>
       ) : (
-        <div className="home-container" ref={containerRef}>
-          <div className="video-background">
-            <video key={videoSrc} autoPlay loop muted playsInline onError={handleVideoError}>
-              <source src={videoSrc} />
-            </video>
-            <div className="video-overlay"></div>
-          </div>
+        <>
+          <div className="home-container" ref={containerRef}>
+            {backdrop}
 
-          {ticker}
+            {ticker}
 
-          <div className="hero-content">
-            <h1 className="brand-font hero-quote">
-              <VariableProximity
-                label='"Build . Fly . Crash . Repeat"'
-                className="variable-proximity-demo"
-                fromFontVariationSettings="'wght' 200, 'opsz' 9"
-                toFontVariationSettings="'wght' 500, 'opsz' 40"
-                containerRef={containerRef}
-                radius={120}
-                falloff="exponential"
-              />
-            </h1>
+            <div className="hero-content">
+              <h1 className="brand-font hero-quote">
+                <VariableProximity
+                  label='"Build . Fly . Crash . Repeat"'
+                  className="variable-proximity-demo"
+                  fromFontVariationSettings="'wght' 200, 'opsz' 9"
+                  toFontVariationSettings="'wght' 500, 'opsz' 40"
+                  containerRef={containerRef}
+                  radius={120}
+                  falloff="exponential"
+                />
+              </h1>
+            </div>
           </div>
-        </div>
+          <Wins photo />
+        </>
       )}
 
       <section id="about-us" className="about-section">
@@ -244,6 +263,7 @@ const Home = () => {
               ))}
           </div>
         </div>
+        {!isMobile && <img className="about-photo" src="/TRFPV_Assets/home/team.webp" width="1600" height="1206" alt="The team at dusk with their drones" loading="lazy" />}
       </section>
 
       <section id="contact" className="home-contact-section">

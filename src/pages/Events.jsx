@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { collection, onSnapshot } from 'firebase/firestore';
 import { useLocation } from 'react-router-dom';
-import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, Clock, Images, X } from 'lucide-react';
+import { ArrowUpRight, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import { db } from '../firebase';
 import ShinyText from '../components/ShinyText';
 import Seo from '../components/Seo';
@@ -14,11 +14,16 @@ const formatDate = (value, options = { day: 'numeric', month: 'short', year: 'nu
   ...options
 }).format(new Date(`${value}T00:00:00Z`));
 
-const formatDateRange = (event) => {
-  const endDate = event.endDate || event.startDate;
-  return event.startDate === endDate
-    ? formatDate(event.startDate, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
-    : `${formatDate(event.startDate)} – ${formatDate(endDate)}`;
+// "18", "18–20"; the month goes with it as "September 2026" or "Sept – Oct 2026".
+const formatDays = ({ startDate, endDate = startDate }) => {
+  const [first, last] = [startDate, endDate || startDate].map((date) => formatDate(date, { day: 'numeric' }));
+  return !endDate || startDate === endDate ? first : `${first}–${last}`;
+};
+
+const formatMonth = ({ startDate, endDate }) => {
+  const end = endDate || startDate;
+  if (startDate.slice(0, 7) === end.slice(0, 7)) return formatDate(startDate, { month: 'long', year: 'numeric' });
+  return `${formatDate(startDate, { month: 'short' })} – ${formatDate(end, { month: 'short', year: 'numeric' })}`;
 };
 
 const formatTimeRange = (event) => (event.startTime && event.endTime
@@ -42,7 +47,7 @@ const getCountdown = (event, lifecycle) => {
     return { label: 'Starts in', target: scheduleInstant(event.startDate, event.startTime || '00:00') };
   }
   if (lifecycle === 'ongoing') {
-    return { label: 'Ends in', target: scheduleInstant(event.endDate || event.startDate, event.endTime || '23:59') };
+    return { label: 'Live now, ends in', target: scheduleInstant(event.endDate || event.startDate, event.endTime || '23:59') };
   }
   return null;
 };
@@ -54,21 +59,15 @@ const LiveCountdown = ({ target }) => {
   return formatCountdown(target, now);
 };
 
-const LIFECYCLE_LABELS = { ongoing: 'Live now', upcoming: 'Upcoming', past: 'Past' };
-
-const StatusBadge = ({ lifecycle }) => (
-  <span className={`event-status-badge ${lifecycle}`}>
-    {lifecycle === 'ongoing' && <span className="event-live-dot" aria-hidden="true" />}
-    {LIFECYCLE_LABELS[lifecycle]}
-  </span>
-);
-
-const DateTile = ({ date }) => (
-  <div className="event-date-tile" aria-hidden="true">
-    <span className="event-date-day">{formatDate(date, { day: '2-digit' })}</span>
-    <span className="event-date-month">{formatDate(date, { month: 'short' })}</span>
-  </div>
-);
+// How long until it starts or ends. Nothing for past events: their date says it.
+const EventStatus = ({ event, lifecycle }) => {
+  const countdown = getCountdown(event, lifecycle);
+  return countdown && (
+    <p className={`event-status ${lifecycle}`}>
+      {countdown.label} <strong><LiveCountdown target={countdown.target} /></strong>
+    </p>
+  );
+};
 
 // Posters often carry their own text, so show them uncropped over a blurred copy.
 const EventPoster = ({ src, alt, className = '' }) => (
@@ -85,68 +84,61 @@ const EventCallToAction = ({ callToAction }) => callToAction && (
   </a>
 );
 
-const EventMeta = ({ event }) => (
-  <ul className="event-meta">
-    <li><CalendarDays size={15} aria-hidden="true" />{formatDateRange(event)}</li>
-    <li><Clock size={15} aria-hidden="true" />{formatTimeRange(event)}</li>
-  </ul>
+// The date as large outlined digits, like the years on the achievements page.
+const EventDate = ({ event }) => (
+  <p className="event-date">
+    <span className="event-days">{formatDays(event)}</span>
+    <span>
+      {formatMonth(event)}
+      <br />
+      {formatTimeRange(event)}
+    </span>
+  </p>
 );
 
-const FeaturedEventCard = ({ event, lifecycle, now, onClick, highlighted }) => {
-  const callToAction = getEventCallToAction(event, now);
-  const countdown = getCountdown(event, lifecycle);
-
-  return (
-    <article id={`event-${event.id}`} className={`event-feature ${lifecycle} ${highlighted ? 'event-card-highlighted' : ''}`}>
-      <button type="button" className="event-feature-media" onClick={onClick} aria-label={`View details for ${event.name}`}>
-        <EventPoster src={event.image} alt={event.name} />
-      </button>
-      <div className="event-feature-body">
-        <div className="event-feature-top">
-          <StatusBadge lifecycle={lifecycle} />
-          {countdown && (
-            <span className="event-countdown">
-              <span className="event-countdown-label">{countdown.label}</span>
-              <span className="event-countdown-value"><LiveCountdown target={countdown.target} /></span>
-            </span>
-          )}
-        </div>
-        <h3 className="event-feature-title">{event.name}</h3>
-        <EventMeta event={event} />
-        {event.description && <p className="event-feature-desc">{event.description}</p>}
-        <div className="event-actions">
-          <EventCallToAction callToAction={callToAction} />
-          <button type="button" className="event-details-link" onClick={onClick}>
-            View details <ChevronRight size={16} aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-    </article>
-  );
+// As large as its column and two thirds of the screen allow, whatever its shape.
+const sizePoster = ({ currentTarget: img }) => {
+  img.style.width = `min(100%, ${(66 * img.naturalWidth) / img.naturalHeight}vh)`;
 };
 
-const EventCard = ({ event, lifecycle, onClick, highlighted }) => (
-  <article id={`event-${event.id}`} className={`event-card ${highlighted ? 'event-card-highlighted' : ''}`}>
-    <button type="button" className="event-card-button" onClick={onClick} aria-label={`View details for ${event.name}`}>
-      <div className="event-card-media">
-        <EventPoster src={event.image} alt={event.name} />
-        <DateTile date={event.startDate} />
-        {event.galleryImages?.length > 0 && (
-          <span className="event-photo-count">
-            <Images size={13} aria-hidden="true" />
-            {event.galleryImages.length + 1}
-          </span>
-        )}
+const LeadEvent = ({ event, lifecycle, now, onClick, highlighted }) => (
+  <article id={`event-${event.id}`} className={`event-lead ${highlighted ? 'event-highlighted' : ''}`}>
+    <button type="button" className="event-lead-poster" onClick={onClick} aria-label={`View details for ${event.name}`}>
+      <img src={event.image} alt={event.name} decoding="async" onLoad={sizePoster} />
+    </button>
+    <div className="event-lead-body">
+      {lifecycle === 'past' ? <p className="event-status">Our latest event</p> : <EventStatus event={event} lifecycle={lifecycle} />}
+      <EventDate event={event} />
+      <h3>{event.name}</h3>
+      {event.description && <p className="event-lead-desc">{event.description}</p>}
+      <div className="event-actions">
+        <EventCallToAction callToAction={getEventCallToAction(event, now)} />
+        <button type="button" className="event-details-link" onClick={onClick}>Photos and details</button>
       </div>
-      <div className="event-card-body">
-        <StatusBadge lifecycle={lifecycle} />
-        <h4 className="event-card-title">{event.name}</h4>
-        <p className="event-card-schedule">{formatDateRange(event)}</p>
-        {event.description && <p className="event-card-desc">{event.description}</p>}
-        <span className="event-details-link" aria-hidden="true">
-          View details <ChevronRight size={16} />
-        </span>
-      </div>
+    </div>
+  </article>
+);
+
+const EventRow = ({ event, lifecycle, now, onClick, highlighted }) => (
+  <article id={`event-${event.id}`} className={`event-row m-glass ${highlighted ? 'event-highlighted' : ''}`}>
+    <EventDate event={event} />
+    <div>
+      <h3>{event.name}</h3>
+      <EventStatus event={event} lifecycle={lifecycle} />
+    </div>
+    <div className="event-actions">
+      <button type="button" className="event-details-link" onClick={onClick}>Details</button>
+      <EventCallToAction callToAction={getEventCallToAction(event, now)} />
+    </div>
+  </article>
+);
+
+const PastEvent = ({ event, onClick, highlighted }) => (
+  <article id={`event-${event.id}`} className={`event-past ${highlighted ? 'event-highlighted' : ''}`}>
+    <button type="button" onClick={onClick} aria-label={`View details for ${event.name}`}>
+      <EventPoster src={event.image} alt="" />
+      <h3>{event.name}</h3>
+      <p>{formatDays(event)} {formatMonth(event)}</p>
     </button>
   </article>
 );
@@ -156,7 +148,6 @@ const EventModal = ({ event, lifecycle, now, onClose }) => {
   const images = [...new Set([event.image, ...(event.galleryImages || [])].filter(Boolean))];
   const longDesc = event.longDescription?.trim() ? event.longDescription : (event.description || '');
   const callToAction = getEventCallToAction(event, now);
-  const countdown = getCountdown(event, lifecycle);
 
   useEffect(() => {
     const onKey = (keyEvent) => {
@@ -208,17 +199,9 @@ const EventModal = ({ event, lifecycle, now, onClose }) => {
           </div>
         )}
         <div className="event-modal-body">
-          <div className="event-feature-top">
-            <StatusBadge lifecycle={lifecycle} />
-            {countdown && (
-              <span className="event-countdown">
-                <span className="event-countdown-label">{countdown.label}</span>
-                <span className="event-countdown-value"><LiveCountdown target={countdown.target} /></span>
-              </span>
-            )}
-          </div>
+          <EventStatus event={event} lifecycle={lifecycle} />
           <h3 className="event-modal-title">{event.name}</h3>
-          <EventMeta event={event} />
+          <EventDate event={event} />
           <div className="event-modal-text">
             {longDesc.split('\n').filter((line) => line.trim() !== '').map((line, lineIndex) => (
               <p key={lineIndex} className="event-modal-desc">{line}</p>
@@ -231,47 +214,9 @@ const EventModal = ({ event, lifecycle, now, onClose }) => {
   );
 };
 
-const GROUPS = [
-  { lifecycle: 'ongoing', title: 'Happening Now', featured: true },
-  { lifecycle: 'upcoming', title: 'Coming Up', featured: true },
-  { lifecycle: 'past', title: 'Past Events', featured: false }
-];
-
-const FILTERS = [
-  { value: 'all', label: 'All' },
-  { value: 'ongoing', label: 'Live' },
-  { value: 'upcoming', label: 'Upcoming' },
-  { value: 'past', label: 'Past' }
-];
-
-const EventGroup = ({ title, events, lifecycle, featured, now, onSelect, highlightedEventId }) => events.length > 0 && (
-  <section className="events-group" aria-labelledby={`${lifecycle}-events`}>
-    <div className="events-group-header">
-      <h3 id={`${lifecycle}-events`} className="events-subheading">{title}</h3>
-      <span className="events-group-count">{events.length}</span>
-    </div>
-    <div className={featured ? 'events-feature-list' : 'events-grid'}>
-      {events.map((event) => {
-        const Card = featured ? FeaturedEventCard : EventCard;
-        return (
-          <Card
-            key={event.id}
-            event={event}
-            lifecycle={lifecycle}
-            now={now}
-            onClick={() => onSelect(event)}
-            highlighted={event.id === highlightedEventId}
-          />
-        );
-      })}
-    </div>
-  </section>
-);
-
 const Events = () => {
   const [events, setEvents] = useState([]);
   const [loaded, setLoaded] = useState(false);
-  const [filter, setFilter] = useState('all');
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [highlightedEventId, setHighlightedEventId] = useState(null);
   const [loadError, setLoadError] = useState(false);
@@ -311,66 +256,49 @@ const Events = () => {
     };
   }, [events, location.search]);
 
-  const counts = {
-    all: groups.ongoing.length + groups.upcoming.length + groups.past.length,
-    ongoing: groups.ongoing.length,
-    upcoming: groups.upcoming.length,
-    past: groups.past.length
-  };
-  const hasEvents = counts.all > 0;
-  const visibleGroups = GROUPS.filter((group) => filter === 'all' || filter === group.lifecycle);
+  // One event leads the page: the one that is live, else the next one, else the
+  // latest. The rest go below it.
+  const current = [...groups.ongoing, ...groups.upcoming];
+  const [lead, ...others] = [...current, ...groups.past];
+  const more = others.filter((event) => current.includes(event));
+  const past = others.filter((event) => !current.includes(event));
+  const cardProps = (event) => ({
+    event,
+    now,
+    lifecycle: getEventLifecycle(event, now),
+    onClick: () => setSelectedEvent(event),
+    highlighted: event.id === highlightedEventId,
+  });
 
   return (
     <div className="events-page">
       <Seo description="Ongoing, upcoming, and past events from Team RotorFPV — drone racing competitions, workshops, and showcases at VIT." />
       <div className="events-content">
-        <header className="events-hero">
-          <p className="events-eyebrow">Team RotorFPV</p>
-          <h2 className="events-title"><ShinyText text="Events" speed={3} /></h2>
-          {hasEvents && (
-            <div className="events-filters" role="tablist" aria-label="Filter events">
-              {FILTERS.filter((option) => option.value === 'all' || counts[option.value] > 0).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  role="tab"
-                  aria-selected={filter === option.value}
-                  className={`events-filter ${option.value} ${filter === option.value ? 'active' : ''}`}
-                  onClick={() => setFilter(option.value)}
-                >
-                  {option.value === 'ongoing' && <span className="event-live-dot" aria-hidden="true" />}
-                  {option.label}
-                  <span className="events-filter-count">{counts[option.value]}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </header>
-
-        {!loaded && (
-          <div className="events-grid" aria-hidden="true">
-            {[0, 1, 2].map((key) => <div key={key} className="event-card event-card-skeleton" />)}
-          </div>
+        <h2 className="events-title"><ShinyText text="Events" speed={3} /></h2>
+        {loaded && current.length === 0 && (
+          <p className="events-note">
+            {loadError ? "Couldn't load the events. Refresh the page to try again." : 'Nothing is scheduled right now. The next event will show up here.'}
+          </p>
         )}
 
-        {visibleGroups.map((group) => (
-          <EventGroup
-            key={group.lifecycle}
-            title={group.title}
-            events={groups[group.lifecycle]}
-            lifecycle={group.lifecycle}
-            featured={group.featured}
-            now={now}
-            onSelect={setSelectedEvent}
-            highlightedEventId={highlightedEventId}
-          />
-        ))}
+        {!loaded && <div className="event-lead event-lead-loading" aria-hidden="true"><div className="event-lead-poster" /></div>}
 
-        {loaded && !hasEvents && (
-          <div className="events-empty">
-            <CalendarDays size={36} aria-hidden="true" />
-            <p>{loadError ? "Couldn't load events right now. Please refresh to try again." : 'No events to show yet. Check back soon!'}</p>
-          </div>
+        {lead && <LeadEvent key={lead.id} {...cardProps(lead)} />}
+
+        {more.length > 0 && (
+          <section aria-labelledby="more-events">
+            <h2 id="more-events" className="events-subheading">Also coming up</h2>
+            {more.map((event) => <EventRow key={event.id} {...cardProps(event)} />)}
+          </section>
+        )}
+
+        {past.length > 0 && (
+          <section aria-labelledby="past-events">
+            <h2 id="past-events" className="events-subheading">{current.length > 0 ? 'Past events' : 'Before that'}</h2>
+            <div className="events-past">
+              {past.map((event) => <PastEvent key={event.id} {...cardProps(event)} />)}
+            </div>
+          </section>
         )}
       </div>
       {selectedEvent && selectedLifecycle && <EventModal event={selectedEvent} lifecycle={selectedLifecycle} now={now} onClose={() => setSelectedEvent(null)} />}

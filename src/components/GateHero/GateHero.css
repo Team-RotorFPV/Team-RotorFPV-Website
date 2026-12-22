@@ -1,0 +1,226 @@
+/* The motto in the wide, heavy cut of the site's motto font (Roboto Flex), like
+   the title card of the team video. Only this one cut is downloaded. */
+@import url('https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wdth,wght@72,130,850&display=swap');
+
+.gate-track {
+  position: relative;
+  height: 440vh;
+  margin-top: -100px; /* pull up under the navbar, like .home-container */
+}
+
+.gate-stage {
+  --settle: 0; /* 0 to 1 while the trophy photo moves into the wins */
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  min-height: 560px;
+  overflow: clip;
+}
+
+.gate-world,
+.gate-scene,
+.gate-frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.gate-scene {
+  overflow: hidden;
+  visibility: hidden;
+}
+
+.gate-scene:first-child {
+  visibility: visible;
+}
+
+.gate-scene img,
+.gate-scene video {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.gate-frame {
+  z-index: 3;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.gate-frame path {
+  fill-rule: evenodd;
+}
+
+.gate-back {
+  fill: #5d6875;
+}
+
+.gate-frame .gate-legs {
+  fill: #c3ccd6;
+  fill-rule: nonzero;
+}
+
+.gate-glow path {
+  fill: var(--light);
+  opacity: 0.05;
+}
+
+.gate-ambient {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+  transform-origin: 0 0;
+  /* Before the scale: the photo is drawn at about a third of its size. */
+  filter: blur(200px) saturate(1.5);
+  opacity: calc(var(--settle) * 0.6);
+}
+
+/* Darkens the photo behind the navbar and the motto, and nothing else. */
+.gate-stage::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  background:
+    linear-gradient(to top, rgba(2, 6, 16, 0.88), rgba(2, 6, 16, 0.5) 18%, transparent 42%),
+    linear-gradient(to bottom, rgba(2, 6, 16, 0.5), transparent 20%);
+  opacity: calc(1 - var(--settle) * 1.6);
+  pointer-events: none;
+}
+
+/* Blackout on impact. */
+.gate-stage::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  background: #02060f;
+  opacity: calc((var(--jolt, 0) - 0.62) * 4);
+  pointer-events: none;
+}
+
+.gate-stage > .home-event-ticker {
+  z-index: 5;
+}
+
+.gate-motto {
+  position: absolute;
+  left: 7vw;
+  right: 7vw;
+  bottom: 7vh;
+  z-index: 5;
+  opacity: calc(1 - var(--settle) * 4);
+}
+
+.gate-stage:has(.hwins[data-shown]) .gate-motto {
+  visibility: hidden;
+}
+
+.gate-words {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.32em;
+  font: 850 clamp(34px, 4.3vw, 84px)/1.1 'Roboto Flex', sans-serif;
+  font-stretch: 130%;
+  text-transform: uppercase;
+  letter-spacing: -0.015em;
+}
+
+.gate-words button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: rgba(214, 224, 246, 0.55);
+  font: inherit;
+  font-stretch: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+  transition: color 0.35s ease;
+}
+
+.gate-words button:hover {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.gate-words button[aria-current] {
+  color: #fff;
+}
+
+.gate-words i {
+  font-style: normal;
+}
+
+.gate-words button[aria-current] i {
+  color: var(--accent-blue);
+}
+
+.gate-cue {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: 500 1rem/1.4 'Inter', sans-serif;
+}
+
+button.gate-cue {
+  cursor: pointer;
+}
+
+button.gate-cue:hover {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+
+.gate-motto button:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 6px;
+}
+
+/* The wins take their place in the stage as the photo arrives. */
+.gate-stage .hwins {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.gate-stage .hwins:not([data-shown]) {
+  visibility: hidden;
+}
+
+.gate-stage .hwins-list > *,
+.gate-stage .hwins-list li,
+.gate-stage .hwins-photo p {
+  opacity: 0;
+  translate: 0 18px;
+  transition: opacity 0.5s ease, translate 0.5s ease;
+  transition-delay: calc(var(--i, 0) * 60ms);
+}
+
+.gate-stage .hwins-list ol {
+  opacity: 1;
+  translate: none;
+}
+
+.gate-stage .hwins[data-shown] :is(.hwins-list > *, li, .hwins-photo p) {
+  opacity: 1;
+  translate: none;
+}
+
+.hwins li:nth-child(1) { --i: 1; }
+.hwins li:nth-child(2) { --i: 2; }
+.hwins li:nth-child(3) { --i: 3; }
+.hwins li:nth-child(4) { --i: 4; }
+.hwins li:nth-child(5) { --i: 5; }
+.hwins li:nth-child(6) { --i: 6; }
+.hwins-list > a { --i: 7; }

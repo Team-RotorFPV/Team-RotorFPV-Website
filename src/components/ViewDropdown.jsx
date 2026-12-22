@@ -42,7 +42,7 @@ const ViewDropdown = () => {
       
       if (nextIndex !== currentIndex && nextIndex >= 0 && nextIndex < views.length) {
         isScrolling = true;
-        navigate(views[nextIndex].path);
+        navigate(views[nextIndex].path, { state: { keepYear: true } });
         
         setTimeout(() => {
           isScrolling = false;
@@ -82,7 +82,7 @@ const ViewDropdown = () => {
                 pointerEvents: isVisible ? 'auto' : 'none',
                 color: offset === 0 ? '#ffffff' : '#888888'
               }}
-              onClick={() => navigate(view.path)}
+              onClick={() => navigate(view.path, { state: { keepYear: true } })}
             >
               {view.label}
             </div>

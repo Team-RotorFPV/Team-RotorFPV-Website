@@ -416,6 +416,43 @@
   }
 }
 
+/* The photo sits beside the text, mirroring the wins above it. */
+@media (min-width: 769px) {
+  /* Some shots in the team video have black bars above and below. Crop them. */
+  .video-background video {
+    transform: scale(1.17);
+  }
+
+  .about-section {
+    display: grid;
+    grid-template-columns: minmax(0, 12fr) minmax(0, 11fr);
+    align-items: center;
+    gap: clamp(40px, 5vw, 80px);
+    width: min(max(1240px, 66vw), 100% - 96px);
+    margin: 0 auto;
+    padding: 120px 0;
+  }
+
+  .about-title {
+    margin-bottom: 28px;
+    font-size: 2.75rem;
+    text-decoration: none;
+  }
+
+  .about-photo {
+    width: 100%;
+    height: auto;
+    border-radius: 24px;
+    box-shadow: 0 30px 70px rgba(2, 6, 16, 0.55);
+  }
+}
+
+@media (min-width: 769px) and (max-aspect-ratio: 1) {
+  .about-section {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Phones: the same page, sized for a narrow screen. */
 @media (max-width: 768px) {
   .home-container {

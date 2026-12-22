@@ -1,0 +1,105 @@
+/* The trophy photo beside the latest results. */
+.hwins {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-content: center;
+  align-items: center;
+  gap: clamp(40px, 5vw, 80px);
+  width: min(max(1240px, 66vw), 100% - 96px);
+  margin: 0 auto;
+  padding: 110px 0 40px;
+}
+
+.hwins-photo {
+  position: relative;
+  aspect-ratio: 4 / 3;
+}
+
+.hwins-photo img {
+  width: 100%;
+  height: 100%;
+  border-radius: 24px;
+  object-fit: cover;
+}
+
+.hwins-photo p {
+  position: absolute;
+  left: 24px;
+  bottom: -26px;
+  padding: 14px 22px 15px;
+  color: #e5e7eb;
+  font-size: 1rem;
+}
+
+.hwins-photo .m-glass {
+  background: rgba(10, 25, 47, 0.62);
+}
+
+.hwins-photo strong {
+  display: block;
+  font-size: 1.6rem;
+}
+
+.hwins-list h2 {
+  margin-bottom: clamp(12px, 2.4vh, 28px);
+  color: #fff;
+  font: 800 2.75rem/1.15 'Outfit', sans-serif;
+}
+
+.hwins-list ol {
+  list-style: none;
+}
+
+.hwins-list li {
+  display: grid;
+  grid-template-columns: 4.2rem minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 16px;
+  padding: clamp(10px, 1.75vh, 18px) 0;
+  border-bottom: 1px solid rgba(204, 214, 246, 0.14);
+}
+
+.hwins-year {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.hwins-event {
+  color: #fff;
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+
+.hwins-list .result-text {
+  font-size: 1.35rem;
+}
+
+.hwins-list a {
+  display: inline-block;
+  margin-top: clamp(16px, 3vh, 28px);
+  color: var(--text-primary);
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--accent-blue);
+  text-underline-offset: 6px;
+}
+
+.hwins-list a:hover {
+  color: #fff;
+}
+
+.hwins-list a:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 4px;
+}
+
+/* Tablets held upright: one above the other. */
+@media (max-aspect-ratio: 1) {
+  .hwins {
+    grid-template-columns: 1fr;
+  }
+
+  .hwins-photo {
+    width: min(100%, 50vh);
+  }
+}

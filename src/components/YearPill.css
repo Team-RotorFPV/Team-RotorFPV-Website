@@ -1,0 +1,59 @@
+.fa-pill-container {
+  position: fixed;
+  left: max(20px, calc(50% - 705px));
+  top: 30px;
+  width: 160px;
+  height: 70px;
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+  pointer-events: auto; /* Allow hovering and scrolling */
+  z-index: 2000;
+}
+
+.fa-cylinder-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  perspective: 600px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 20px;
+}
+
+.fa-cylinder-item {
+  position: absolute;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transform-style: preserve-3d;
+  font-family: 'Inter', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: center;
+  width: 100%;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+  text-transform: none;
+  letter-spacing: 1px;
+}
+
+.fa-cylinder-item:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -4px;
+}
+
+/* Below ~1450px the navbar (max-width 1050px) reaches the corner where the year
+   pill would sit, so drop it beneath the navbar to avoid overlap. Above that, it
+   tucks into the top-left corner. */
+@media screen and (max-width: 1450px) {
+  .fa-pill-container {
+    top: 120px;
+  }
+}

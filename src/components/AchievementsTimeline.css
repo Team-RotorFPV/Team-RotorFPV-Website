@@ -1,40 +1,25 @@
-/* The desktop achievement's type, photo and shadow, stacked for a phone. */
-.atl {
-  padding: 24px 0 72px;
-}
-
-.atl-year {
-  padding: 56px var(--m-gutter) 0;
-  scroll-margin-top: calc(var(--m-nav) + 24px);
-}
-
-/* The outlined name behind each drone (.dr-ghost), used for the year. */
-.atl-year h2 {
-  font: 800 min(36vw, 12rem)/0.8 'Outfit', sans-serif;
-  letter-spacing: -0.05em;
+/* The site's achievement look: Outfit titles, large photos with a deep shadow,
+   and the outlined name behind each drone (.dr-ghost) used for the year. */
+.atl-title {
+  font: 700 2.5rem/1.25 'Outfit', sans-serif;
+  color: #fff;
   text-align: center;
-  color: transparent;
-  -webkit-text-stroke: 1.5px color-mix(in srgb, var(--accent-blue) 42%, transparent);
+}
+
+.atl-year h2 {
+  font-family: 'Outfit', sans-serif;
+  font-weight: 800;
+  line-height: 0.8;
+  letter-spacing: -0.05em;
+  /* Filled, with the stroke painted first, so the lines where Outfit's shapes
+     overlap inside a digit don't show. */
+  color: #040d1e;
+  paint-order: stroke fill;
+  -webkit-text-stroke: 3px color-mix(in srgb, var(--accent-blue) 42%, transparent);
 }
 
 .atl-year ul {
-  display: grid;
-  gap: 72px;
-  margin-top: 40px;
   list-style: none;
-}
-
-.atl-year li {
-  text-align: center;
-}
-
-.atl-year li.m-glass {
-  padding: 28px 22px;
-}
-
-/* Cards next to each other sit closer than photos do. */
-.atl-year .m-glass + .m-glass {
-  margin-top: -52px;
 }
 
 .atl-year h3 {
@@ -42,27 +27,254 @@
   color: #fff;
 }
 
-.atl-year .m-glass h3 {
-  font-size: 1.6rem;
-}
-
 .atl-year img {
   display: block;
   width: 100%;
-  aspect-ratio: 4 / 3;
-  margin: 24px 0;
   border-radius: 24px;
   object-fit: cover;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
 }
 
 .atl-year p {
-  font-size: 1.2rem;
-  line-height: 1.6;
   color: #e5e7eb;
+  line-height: 1.6;
 }
 
-.atl-year .m-glass p {
-  margin-top: 10px;
-  font-size: 1.05rem;
+/* ---------- Desktop: year | flight line | results ---------- */
+@media (min-width: 769px) {
+  .atl {
+    --line: clamp(72px, 9vw, 140px); /* the column the drone flies in */
+    max-width: 1500px;
+    margin: 0 auto;
+    padding: 140px clamp(24px, 3vw, 48px) 160px;
+  }
+
+  .atl-years {
+    position: relative;
+    margin-top: 90px;
+  }
+
+  .atl-year {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) var(--line) minmax(0, 7fr);
+    padding-bottom: 150px;
+    scroll-margin-top: 28vh;
+  }
+
+  .atl-year:last-child {
+    padding-bottom: 0;
+  }
+
+  /* Stays level with the drone until the next year pushes it away. */
+  .atl-year h2 {
+    position: sticky;
+    top: calc(50vh - 0.4em);
+    align-self: start;
+    font-size: clamp(5.5rem, 13.2vw, 13.5rem);
+    text-align: right;
+    transition: -webkit-text-stroke-color 0.5s ease, color 0.5s ease;
+  }
+
+  .atl-year.is-current h2 {
+    color: #071c36;
+    -webkit-text-stroke-color: var(--accent-blue);
+  }
+
+  .atl-year ul {
+    grid-column: 3;
+    display: grid;
+    gap: 28px;
+  }
+
+  .atl-year li {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0 28px;
+  }
+
+  .atl-year li:not(.m-glass) {
+    margin-bottom: 72px;
+  }
+
+  .atl-year .m-glass {
+    padding: 30px 32px;
+    background: rgba(17, 34, 64, 0.5);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  }
+
+  .atl-year h3 {
+    font-size: clamp(2.4rem, 3.6vw, 3.5rem);
+  }
+
+  .atl-year .m-glass h3 {
+    font-size: 1.7rem;
+  }
+
+  .atl-year .result-text {
+    font-size: 2rem;
+    white-space: nowrap;
+  }
+
+  .atl-year .m-glass .result-text {
+    font-size: 1.35rem;
+  }
+
+  .atl-year img {
+    aspect-ratio: 16 / 9;
+    margin: 24px 0 26px;
+  }
+
+  .atl-year p {
+    flex-basis: 100%;
+    max-width: 68ch;
+    font-size: 1.3rem;
+  }
+
+  .atl-year .m-glass p {
+    margin-top: 10px;
+    font-size: 1.1rem;
+  }
+
+  /* A branch from the flight line to each result, lit once the drone is past. */
+  .atl-year li::before,
+  .atl-year li::after {
+    content: '';
+    position: absolute;
+    top: 50px;
+    right: 100%;
+    background: rgba(255, 255, 255, 0.28);
+    transition: background-color 0.4s ease, box-shadow 0.4s ease;
+  }
+
+  .atl-year li:not(.m-glass)::before,
+  .atl-year li:not(.m-glass)::after {
+    top: 0.75em;
+    font-size: clamp(2.4rem, 3.6vw, 3.5rem);
+  }
+
+  .atl-year li::before {
+    width: calc(var(--line) / 2 - 18px);
+    height: 1px;
+    margin-right: 10px;
+  }
+
+  .atl-year li::after {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    transform: translate(5.5px, -5px);
+    margin-right: calc(var(--line) / 2);
+  }
+
+  .atl-year li[data-passed]::before {
+    background: rgba(56, 189, 248, 0.6);
+  }
+
+  .atl-year li[data-passed]::after {
+    background: var(--accent-blue);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.9);
+  }
+
+  /* On the narrower screens where both glass pills hang below the navbar, keep
+     them together on the empty side, so results don't scroll under one. */
+  @media (max-width: 1450px) {
+    body:has(.atl) .view-pill-container {
+      right: auto;
+      left: 192px;
+    }
+  }
+
+  .atl-line {
+    position: absolute;
+    inset: 0 auto 0 calc((100% - var(--line)) * 5 / 12);
+    width: var(--line);
+    overflow: clip;
+    background: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)) center / 2px 100% no-repeat;
+  }
+
+  .atl-drone {
+    position: sticky;
+    top: calc(50vh - 32px);
+    z-index: 1;
+    width: 64px;
+    margin: 0 auto;
+  }
+
+  .atl-drone img {
+    position: relative;
+    display: block;
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+    filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.55));
+  }
+
+  /* Its trail. */
+  .atl-drone::before {
+    content: '';
+    position: absolute;
+    left: calc(50% - 1.5px);
+    bottom: 50%;
+    width: 3px;
+    height: 60vh;
+    background: linear-gradient(to top, var(--accent-blue), rgba(56, 189, 248, 0.35) 40%, transparent);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+  }
+}
+
+/* ---------- Phones: one column ---------- */
+@media (max-width: 768px) {
+  .atl {
+    padding: 24px 0 72px;
+  }
+
+  .atl-year {
+    padding: 56px var(--m-gutter) 0;
+    scroll-margin-top: calc(var(--m-nav) + 24px);
+  }
+
+  .atl-year h2 {
+    font-size: min(36vw, 12rem);
+    text-align: center;
+  }
+
+  .atl-year ul {
+    display: grid;
+    gap: 72px;
+    margin-top: 40px;
+  }
+
+  .atl-year li {
+    text-align: center;
+  }
+
+  .atl-year li.m-glass {
+    padding: 28px 22px;
+  }
+
+  /* Cards next to each other sit closer than photos do. */
+  .atl-year .m-glass + .m-glass {
+    margin-top: -52px;
+  }
+
+  .atl-year .m-glass h3 {
+    font-size: 1.6rem;
+  }
+
+  .atl-year img {
+    aspect-ratio: 4 / 3;
+    margin: 24px 0;
+  }
+
+  .atl-year p {
+    font-size: 1.2rem;
+  }
+
+  .atl-year .m-glass p {
+    margin-top: 10px;
+    font-size: 1.05rem;
+  }
 }
