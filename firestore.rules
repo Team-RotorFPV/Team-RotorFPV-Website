@@ -27,8 +27,13 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    // Visitors only need the settings of the pages they see. The inventory apps
+    // read the Google Sheets ones, which hold a secret key. Anything else here,
+    // including settings added later, is for admins.
     match /settings/{docId} {
-      allow read: if true;
+      allow read: if docId in ['home', 'gallery', 'sponsors']
+        || isAdmin()
+        || (docId in ['google_sheets', 'google_sheets_status'] && isInventoryAdmin());
       allow write: if isAdmin();
     }
 
