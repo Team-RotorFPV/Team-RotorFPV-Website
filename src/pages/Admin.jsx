@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from 'firebase/auth';
 import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { useSearchParams } from 'react-router-dom';
+import { Award, CalendarDays, ChartNoAxesColumn, Drone, Handshake, House, Images, Mail, ScrollText, Share2, Trophy, Users } from 'lucide-react';
 import { db } from '../firebase';
 import { auth } from '../firebaseAuth';
 import { API_URL } from '../lib/adminApi';
-import { User } from 'lucide-react';
+import AdminNav from '../components/admin/AdminNav';
 import HomeSettingsTab from '../components/admin/HomeSettingsTab';
 import EventsTab from '../components/admin/EventsTab';
 import DronesTab from '../components/admin/DronesTab';
@@ -14,37 +16,52 @@ import TeamTab from '../components/admin/TeamTab';
 import SponsorsTab from '../components/admin/SponsorsTab';
 import TeamMembersTab from '../components/admin/TeamMembersTab';
 import TrafficTab from '../components/admin/TrafficTab';
-import ContactMessagesAdmin from '../components/ContactMessagesAdmin';
 import LogsTab from '../components/admin/LogsTab';
-
 import ProfileTab from '../components/admin/ProfileTab';
 import SocialsTab from '../components/admin/SocialsTab';
-import PillNav from '../components/PillNav';
+import Feedback from '../components/admin/ui/Feedback';
+import { notify, notifyError } from '../components/admin/ui/notify';
+import ContactMessagesAdmin from '../components/ContactMessagesAdmin';
 import JoinRequestForm from '../components/JoinRequestForm';
 import './Admin.css';
 
-const TABS = [
-  { key: 'gallery', label: 'Gallery', adminOnly: true },
-  { key: 'sponsors', label: 'Sponsor Us', adminOnly: true },
-  { key: 'drones', label: 'Drones', adminOnly: true },
-  { key: 'home', label: 'Home Page', adminOnly: true },
-  { key: 'achievements', label: 'Achievements', adminOnly: true },
-  // Super-admin only: putting someone on the current Board gives them the
-  // Board tag, which grants super admin. Firestore rules enforce this too.
-  { key: 'team', label: 'Board', superAdminOnly: true },
-  { key: 'events', label: 'Events', adminOnly: true },
-  { key: 'socials', label: 'Socials', adminOnly: true },
-
-  { key: 'contact_messages', label: 'Messages', adminOnly: true },
-  { key: 'traffic', label: 'Traffic', adminOnly: true },
-  { key: 'team_members', label: 'Team', superAdminOnly: true },
-  { key: 'logs', label: 'Logs', superAdminOnly: true },
+// Only admins see the menu; members only have their profile.
+const TAB_GROUPS = [
+  {
+    name: 'Website',
+    tabs: [
+      { key: 'home', label: 'Home page', icon: House },
+      { key: 'events', label: 'Events', icon: CalendarDays },
+      { key: 'achievements', label: 'Achievements', icon: Trophy },
+      { key: 'drones', label: 'Drones', icon: Drone },
+      { key: 'gallery', label: 'Gallery', icon: Images },
+      // Super-admin only: putting someone on the current Board gives them the
+      // Board tag, which grants super admin. Firestore rules enforce this too.
+      { key: 'team', label: 'Board', icon: Award, superAdminOnly: true },
+      { key: 'sponsors', label: 'Sponsors', icon: Handshake },
+      { key: 'socials', label: 'Social links', icon: Share2 },
+    ],
+  },
+  {
+    name: 'People',
+    tabs: [
+      { key: 'contact_messages', label: 'Messages', icon: Mail },
+      { key: 'team_members', label: 'Team', icon: Users, superAdminOnly: true },
+    ],
+  },
+  {
+    name: 'Activity',
+    tabs: [
+      { key: 'traffic', label: 'Traffic', icon: ChartNoAxesColumn },
+      { key: 'logs', label: 'Logs', icon: ScrollText, superAdminOnly: true },
+    ],
+  },
 ];
 
 const Admin = () => {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [selectedTab, setActiveTab] = useState('profile');
+  const [searchParams, setSearchParams] = useSearchParams();
   const [accessDenied, setAccessDenied] = useState(false);
   const resendTokenRef = useRef(null);
   const [showJoinForm, setShowJoinForm] = useState(false);
@@ -129,9 +146,20 @@ const Admin = () => {
     return () => unsub();
   }, [user]);
 
-  // Non-admins only ever see their profile. Derived during render rather than
-  // corrected in an effect, which rendered the wrong tab first.
-  const activeTab = user && !user.isAdmin ? 'profile' : selectedTab;
+  const groups = user?.isAdmin
+    ? TAB_GROUPS.map((group) => ({ ...group, tabs: group.tabs.filter((tab) => !tab.superAdminOnly || user.isSuperAdmin) }))
+    : [];
+
+  // The open tab is in the address (/admin?tab=events), so it survives a reload
+  // and can be linked to. Non-admins only ever see their profile.
+  const requested = searchParams.get('tab');
+  const isAllowed = requested === 'profile' || groups.some((group) => group.tabs.some((tab) => tab.key === requested));
+  const activeTab = isAllowed ? requested : user?.isAdmin ? 'home' : 'profile';
+
+  const openTab = (key) => {
+    setSearchParams({ tab: key });
+    window.scrollTo(0, 0);
+  };
 
   const handleLogin = async () => {
     const provider = new GoogleAuthProvider();
@@ -139,7 +167,7 @@ const Admin = () => {
       await signInWithPopup(auth, provider);
     } catch (error) {
       console.error("Login Error:", error);
-      alert("Failed to login: " + error.message);
+      notifyError(`Could not sign in: ${error.message}`);
     }
   };
 
@@ -151,187 +179,119 @@ const Admin = () => {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="admin-container flex-center">
-        <div className="loading-spinner">Loading…</div>
-      </div>
-    );
-  }
-
-  if (showJoinForm) {
-    return (
-      <div className="admin-container flex-center" style={{ padding: '40px 20px' }}>
-        <JoinRequestForm 
-          onCancel={() => setShowJoinForm(false)} 
-          onSuccess={() => {
-            setShowJoinForm(false);
-            setRequestSubmitted(true);
-          }} 
-        />
-      </div>
-    );
-  }
-
-  if (requestSubmitted) {
-    return (
-      <div className="admin-container flex-center">
-        <div className="admin-glass-panel login-panel">
-          <h2>Request Submitted</h2>
-          <p>Your request to join the team has been submitted. A Super Admin will review it shortly.</p>
-          <button onClick={() => setRequestSubmitted(false)} className="admin-btn secondary">
-            Back to Login
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (accessDenied) {
-    return (
-      <div className="admin-container flex-center">
-        <div className="admin-glass-panel login-panel">
-          {accessDenied === 'unverified' ? (
-            <>
-              <h2 style={{ color: '#ff4d4f' }}>Account Not Verified</h2>
-              <p>Your account has not yet been activated. Please verify your email using the verification email sent after your team request was approved.</p>
-              <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <button 
-                  onClick={async () => {
-                    const idToken = resendTokenRef.current;
-                    if (!idToken) {
-                      alert("Please sign in again, then resend the email.");
-                      return;
-                    }
-                    try {
-                      const res = await fetch(`${API_URL}/api/resend-verification`, {
-                        method: 'POST',
-                        headers: { Authorization: `Bearer ${idToken}` },
-                      });
-                      if (res.ok) {
-                        alert("Verification email resent!");
-                      } else if (res.status === 401) {
-                        resendTokenRef.current = null;
-                        alert("Your sign-in has expired. Please sign in again, then resend the email.");
-                      } else {
-                        const err = await res.json().catch(() => ({}));
-                        alert(err.error || "Failed to resend email.");
-                      }
-                    } catch {
-                      alert("Network error.");
-                    }
-                  }}
-                  className="admin-btn primary"
-                >
-                  Resend Verification Email
-                </button>
-                <button onClick={() => setAccessDenied(false)} className="admin-btn secondary">Try Another Account</button>
-              </div>
-            </>
-          ) : (
-            <>
-              <h2 style={{ color: '#ff4d4f' }}>Access Denied</h2>
-              <p>You do not have team member privileges for this email.</p>
-              <div style={{ marginTop: '20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <button onClick={() => setShowJoinForm(true)} className="admin-btn primary">Join Team Rotor</button>
-                <button onClick={() => setAccessDenied(false)} className="admin-btn secondary">Try Another Account</button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <div className="admin-container flex-center">
-        <div className="admin-glass-panel login-panel">
-          <h2>Admin Access</h2>
-          <p>Please sign in to manage achievements, gallery, and admins.</p>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-            <button onClick={handleLogin} className="google-login-btn">
-              Sign in with Google
-            </button>
-            <button onClick={() => setShowJoinForm(true)} className="admin-btn secondary">
-              Request Team Access
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const visibleTabs = TABS.filter(tab => {
-    if (tab.superAdminOnly && !user.isSuperAdmin) return false;
-    if (tab.adminOnly && !user.isAdmin) return false;
-    return true;
-  });
+  const resendVerification = async () => {
+    const idToken = resendTokenRef.current;
+    if (!idToken) {
+      notifyError('Sign in again, then resend the email.');
+      return;
+    }
+    try {
+      const res = await fetch(`${API_URL}/api/resend-verification`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (res.ok) {
+        notify('Verification email sent.');
+      } else if (res.status === 401) {
+        resendTokenRef.current = null;
+        notifyError('Your sign-in has expired. Sign in again, then resend the email.');
+      } else {
+        const err = await res.json().catch(() => ({}));
+        notifyError(err.error || 'The email could not be sent.');
+      }
+    } catch {
+      notifyError('The email could not be sent. Check your connection and try again.');
+    }
+  };
 
   const renderActiveTab = () => {
     switch (activeTab) {
       case 'profile': return <ProfileTab user={user} />;
-      case 'home': return <HomeSettingsTab user={user} />;
+      case 'home': return <HomeSettingsTab user={user} onOpenTab={openTab} />;
       case 'achievements': return <AchievementsTab />;
       case 'gallery': return <GalleryTab />;
-      case 'team': return user.isSuperAdmin ? <TeamTab /> : null;
+      case 'team': return <TeamTab />;
       case 'events': return <EventsTab user={user} />;
       case 'drones': return <DronesTab user={user} />;
       case 'sponsors': return <SponsorsTab user={user} />;
       case 'socials': return <SocialsTab />;
-
       case 'contact_messages': return <ContactMessagesAdmin />;
       case 'traffic': return <TrafficTab />;
-      case 'team_members': return user.isSuperAdmin ? <TeamMembersTab user={user} /> : null;
-      case 'logs': return user.isSuperAdmin ? <LogsTab /> : null;
+      case 'team_members': return <TeamMembersTab user={user} />;
+      case 'logs': return <LogsTab />;
       default: return null;
     }
   };
 
-  return (
-    <div className="admin-container">
-      <div className="admin-header">
-        <h1>Dashboard</h1>
-        <div className="user-info">
-          <button 
-            onClick={() => setActiveTab('profile')} 
-            className="admin-btn secondary"
-            title={user.email}
-            style={{ 
-              padding: userProfile?.image ? '0' : '8px', 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'center', 
-              borderRadius: '50%',
-              background: activeTab === 'profile' ? 'rgba(100, 255, 218, 0.15)' : '',
-              color: activeTab === 'profile' ? 'var(--accent)' : '',
-              borderColor: activeTab === 'profile' ? 'rgba(100, 255, 218, 0.5)' : '',
-              overflow: 'hidden',
-              width: '38px',
-              height: '38px'
-            }}
-          >
-            {userProfile?.image ? (
-              <img src={userProfile.image} alt="Profile" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-            ) : (
-              <User size={20} />
-            )}
-          </button>
-          <button onClick={handleLogout} className="admin-btn secondary">Sign Out</button>
-        </div>
-      </div>
+  // Everything before the dashboard is one card in the middle of the page.
+  const renderGate = () => {
+    if (loading) return <p className="ad-loading">Loading…</p>;
 
-      <div className="admin-tabs">
-        <PillNav
-          items={visibleTabs.map(tab => ({ key: tab.key, label: tab.label }))}
-          activeKey={activeTab}
-          onItemClick={setActiveTab}
+    if (showJoinForm) {
+      return (
+        <JoinRequestForm
+          onCancel={() => setShowJoinForm(false)}
+          onSuccess={() => {
+            setShowJoinForm(false);
+            setRequestSubmitted(true);
+          }}
         />
-      </div>
+      );
+    }
 
-      <div className="admin-content">
-        {renderActiveTab()}
-      </div>
+    if (requestSubmitted) {
+      return (
+        <>
+          <h1>Request sent</h1>
+          <p>A super admin will look at it soon. You will get an email once it is approved.</p>
+          <button type="button" onClick={() => setRequestSubmitted(false)} className="ad-btn">Back to sign in</button>
+        </>
+      );
+    }
+
+    if (accessDenied === 'unverified') {
+      return (
+        <>
+          <h1>Check your email</h1>
+          <p>Your request was approved, but this account is not active yet. Open the verification email we sent you and follow the link in it.</p>
+          <button type="button" onClick={resendVerification} className="ad-btn is-main">Send the email again</button>
+          <button type="button" onClick={() => setAccessDenied(false)} className="ad-btn">Use another account</button>
+        </>
+      );
+    }
+
+    if (accessDenied) {
+      return (
+        <>
+          <h1>You are not on the team list</h1>
+          <p>This Google account has no access. Use another one, or ask to join.</p>
+          <button type="button" onClick={() => setShowJoinForm(true)} className="ad-btn is-main">Ask to join</button>
+          <button type="button" onClick={() => setAccessDenied(false)} className="ad-btn">Use another account</button>
+        </>
+      );
+    }
+
+    return (
+      <>
+        <h1>Team sign in</h1>
+        <p>Change what the website shows, read messages and keep your profile up to date.</p>
+        <button type="button" onClick={handleLogin} className="ad-btn is-main">Sign in with Google</button>
+        <button type="button" onClick={() => setShowJoinForm(true)} className="ad-btn">Ask to join</button>
+      </>
+    );
+  };
+
+  return (
+    <div className="ad">
+      <Feedback />
+      {user && !loading ? (
+        <div className="ad-shell">
+          <AdminNav user={user} profile={userProfile} groups={groups} active={activeTab} onOpen={openTab} onSignOut={handleLogout} />
+          <div className="ad-content" key={activeTab}>{renderActiveTab()}</div>
+        </div>
+      ) : (
+        <div className="ad-gate"><div className="ad-glass">{renderGate()}</div></div>
+      )}
     </div>
   );
 };

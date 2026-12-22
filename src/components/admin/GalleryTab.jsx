@@ -1,7 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, query, orderBy, addDoc, updateDoc, deleteDoc, doc, setDoc } from 'firebase/firestore';
+import { Link as LinkIcon, Trash2 } from 'lucide-react';
 import { db } from '../../firebase';
-import { uploadFile, deleteCloudinaryImage, logAdminAction } from '../../lib/adminApi';
+import { deleteCloudinaryImage, logAdminAction } from '../../lib/adminApi';
+import { cloudinaryWidth } from '../../lib/cloudinary';
+import EditorPanel from './ui/EditorPanel';
+import Field from './ui/Field';
+import FileField from './ui/FileField';
+import TabHead from './ui/TabHead';
+import { confirmAction, notify, notifyError } from './ui/notify';
+import useUpload from './ui/useUpload';
 
 const EMPTY_FORM = { imgUrl: '', order: 0, originalWidth: null, originalHeight: null };
 
@@ -18,12 +26,10 @@ const GalleryTab = () => {
   const [galleryItems, setGalleryItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [galleryHeroUrl, setGalleryHeroUrl] = useState('');
-  const [isUploading, setIsUploading] = useState(false);
-  const [isUploadingHero, setIsUploadingHero] = useState(false);
-  const [editingGalleryId, setEditingGalleryId] = useState(null);
+  const [editingGalleryId, setEditingGalleryId] = useState(null); // an id, 'new', or null
   const [galleryFormData, setGalleryFormData] = useState(EMPTY_FORM);
-  const galleryFileInputRef = useRef(null);
-  const heroFileInputRef = useRef(null);
+  const [uploading, upload] = useUpload();
+  const [uploadingHero, uploadHero] = useUpload();
 
   useEffect(() => {
     const qGallery = query(collection(db, 'gallery'), orderBy('order', 'desc'));
@@ -36,9 +42,9 @@ const GalleryTab = () => {
     });
 
     const unsubHero = onSnapshot(doc(db, 'settings', 'gallery'), (docSnap) => {
-      if (docSnap.exists() && docSnap.data().heroImageUrl) {
-        setGalleryHeroUrl(docSnap.data().heroImageUrl);
-      }
+      setGalleryHeroUrl(docSnap.data()?.heroImageUrl || '');
+    }, (error) => {
+      console.error("Error fetching gallery settings:", error);
     });
 
     return () => {
@@ -47,119 +53,87 @@ const GalleryTab = () => {
     };
   }, []);
 
-  const handleHeroImageUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    setIsUploadingHero(true);
+  const highestOrder = Math.max(0, ...galleryItems.map(item => Number(item.order) || 0));
+
+  const handleHeroImageUpload = async ([file]) => {
+    const data = await uploadHero(file, 'gallery');
+    if (!data) return;
     try {
-      const { ok, data: uploadedImage } = await uploadFile(file, "gallery");
-      if (ok && uploadedImage.secure_url) {
-        if (galleryHeroUrl) {
-          await deleteCloudinaryImage(galleryHeroUrl);
-        }
-        await setDoc(doc(db, 'settings', 'gallery'), { heroImageUrl: uploadedImage.secure_url }, { merge: true });
-        await logAdminAction('UPDATE', 'Gallery', 'Updated Gallery Hero Image');
-        alert("Gallery Hero Image updated successfully!");
-      } else {
-        alert(uploadedImage.error || "Upload failed. Please try again.");
-      }
+      await setDoc(doc(db, 'settings', 'gallery'), { heroImageUrl: data.secure_url }, { merge: true });
+      await deleteCloudinaryImage(galleryHeroUrl);
+      await logAdminAction('UPDATE', 'Gallery', 'Updated Gallery Hero Image');
+      notify('Opening photo saved.');
     } catch (error) {
-      console.error("Upload error:", error);
-      alert("Error uploading image.");
-    } finally {
-      setIsUploadingHero(false);
-      if (heroFileInputRef.current) heroFileInputRef.current.value = '';
+      console.error("Save Error:", error);
+      notifyError('The photo was not saved. You might not have permission.');
     }
   };
 
-  const handleGalleryInputChange = (e) => {
-    const { name, value } = e.target;
-    setGalleryFormData(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleGalleryImageUpload = async (e) => {
-    const files = Array.from(e.target.files);
-    if (!files.length) return;
-
-    setIsUploading(true);
-
-    try {
-      for (const file of files) {
-        const { ok, data: uploadedImage } = await uploadFile(file, "gallery");
-
-        if (ok && uploadedImage.secure_url) {
-          if (files.length > 1) {
-            // If multiple files, auto-add them because the form can only hold one
-            await addDoc(collection(db, 'gallery'), {
-              img: uploadedImage.secure_url,
-              order: Number(galleryFormData.order),
-              originalWidth: uploadedImage.width || 600,
-              originalHeight: uploadedImage.height || 400,
-              url: ""
-            });
-            await logAdminAction('CREATE', 'Gallery', 'Added new gallery image (bulk upload)');
-          } else {
-            // For a single file, just populate the form so the user can submit manually
-            setGalleryFormData(prev => ({
-              ...prev,
-              imgUrl: uploadedImage.secure_url,
-              originalWidth: uploadedImage.width,
-              originalHeight: uploadedImage.height
-            }));
-          }
-        } else {
-          alert(`Upload failed for ${file.name}: ${uploadedImage.error || "Please try again."}`);
-        }
+  // Photos added together keep the order they were picked in, ahead of the rest.
+  const handleAddPhotos = async (files) => {
+    let added = 0;
+    for (const [i, file] of files.entries()) {
+      const data = await upload(file, 'gallery');
+      if (!data) continue;
+      try {
+        await addDoc(collection(db, 'gallery'), {
+          img: data.secure_url,
+          order: highestOrder + files.length - i,
+          originalWidth: data.width || 600,
+          originalHeight: data.height || 400,
+          url: ""
+        });
+        added += 1;
+      } catch (error) {
+        console.error("Save Error:", error);
+        notifyError(`${file.name} was not added. You might not have permission.`);
       }
-
-      if (files.length > 1) {
-        alert(`Successfully uploaded ${files.length} images!`);
-      }
-    } catch (error) {
-      console.error("Upload error:", error);
-      alert("Error uploading image(s).");
-    } finally {
-      setIsUploading(false);
-      if (galleryFileInputRef.current) {
-        galleryFileInputRef.current.value = ''; // Reset input
-      }
+    }
+    if (added) {
+      await logAdminAction('CREATE', 'Gallery', `Added ${added} gallery image${added > 1 ? 's' : ''}`);
+      notify(added > 1 ? `${added} photos added.` : 'Photo added.');
     }
   };
 
-  const resetGalleryForm = () => {
-    setGalleryFormData(EMPTY_FORM);
-    setEditingGalleryId(null);
+  const handleGalleryReplace = async ([file]) => {
+    const data = await upload(file, 'gallery');
+    if (data) {
+      setGalleryFormData(prev => ({ ...prev, imgUrl: data.secure_url, originalWidth: data.width, originalHeight: data.height }));
+    }
+  };
+
+  const handleAddLink = () => {
+    setGalleryFormData({ ...EMPTY_FORM, order: highestOrder + 1 });
+    setEditingGalleryId('new');
   };
 
   const handleGalleryEdit = (item) => {
-    setEditingGalleryId(item.id);
     setGalleryFormData({
       imgUrl: item.img || '',
       order: item.order || 0,
       originalWidth: item.originalWidth || null,
       originalHeight: item.originalHeight || null
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setEditingGalleryId(item.id);
   };
 
   const handleGalleryDelete = async (item) => {
-    if (window.confirm("Are you sure you want to delete this gallery image?")) {
-      try {
-        await deleteDoc(doc(db, 'gallery', item.id));
-        await deleteCloudinaryImage(item.img);
-        await logAdminAction('DELETE', 'Gallery', 'Deleted a gallery image');
-      } catch (error) {
-        console.error("Delete Error:", error);
-        alert("Failed to delete. You might not have permission.");
-      }
+    if (!await confirmAction({ title: 'Delete this photo?', text: 'It disappears from the gallery.', action: 'Delete' })) return;
+    try {
+      await deleteDoc(doc(db, 'gallery', item.id));
+      await deleteCloudinaryImage(item.img);
+      await logAdminAction('DELETE', 'Gallery', 'Deleted a gallery image');
+      notify('Photo deleted.');
+    } catch (error) {
+      console.error("Delete Error:", error);
+      notifyError('This was not deleted. You might not have permission.');
     }
   };
 
-  const handleGallerySubmit = async (e) => {
-    e.preventDefault();
+  const handleGallerySave = async () => {
     if (!galleryFormData.imgUrl) {
-      alert("Please provide an image URL or upload an image.");
-      return;
+      notifyError('Add a photo or a link to one first.');
+      return false;
     }
 
     // Auto-detect dimensions if not already fetched
@@ -183,139 +157,65 @@ const GalleryTab = () => {
     };
 
     try {
-      if (editingGalleryId) {
+      if (editingGalleryId === 'new') {
+        await addDoc(collection(db, 'gallery'), dataToSave);
+        await logAdminAction('CREATE', 'Gallery', 'Added new gallery image');
+      } else {
         const oldItem = galleryItems.find(g => g.id === editingGalleryId);
         if (oldItem && oldItem.img && oldItem.img !== galleryFormData.imgUrl) {
           await deleteCloudinaryImage(oldItem.img);
         }
         await updateDoc(doc(db, 'gallery', editingGalleryId), dataToSave);
         await logAdminAction('UPDATE', 'Gallery', 'Updated a gallery image');
-      } else {
-        await addDoc(collection(db, 'gallery'), dataToSave);
-        await logAdminAction('CREATE', 'Gallery', 'Added new gallery image');
       }
-      resetGalleryForm();
+      notify('Photo saved.');
+      return true;
     } catch (error) {
       console.error("Save Error:", error);
-      alert("Failed to save gallery image. You might not have permission.");
+      notifyError('This was not saved. You might not have permission.');
+      return false;
     }
   };
 
   return (
-    <div className="admin-grid">
-      <div className="admin-left-column">
-        <div className="admin-glass-panel form-panel">
-          <h2>Gallery Scroll Animation Image</h2>
-          <div className="hero-image-manager">
-            <span className="field-label">Current Image</span>
-            {galleryHeroUrl ? (
-              <div className="image-preview hero block">
-                <img src={galleryHeroUrl} alt="Gallery Hero" />
-              </div>
-            ) : (
-              <div className="image-preview-placeholder">Using default image</div>
-            )}
+    <>
+      <TabHead title="Gallery" text="Photos on the Gallery page. Click one to replace it or move it." page="/gallery">
+        <button type="button" className="ad-btn" onClick={handleAddLink}><LinkIcon size={16} aria-hidden="true" />Add from a link</button>
+      </TabHead>
 
-            <div className="hero-upload">
-              <span className="field-label">Upload New Image</span>
-              <div className="file-upload">
-                <input
-                  type="file"
-                  accept="image/*,.heic,.heif"
-                  ref={heroFileInputRef}
-                  onChange={handleHeroImageUpload}
-                  disabled={isUploadingHero}
-                />
-                {isUploadingHero && <span className="upload-status">Uploading…</span>}
-              </div>
-            </div>
-          </div>
-        </div>
+      <div className="ad-gallery-top">
+        <FileField label="Add photos" kind="photos" hint="Pick as many as you like. New photos go first." onFiles={handleAddPhotos} uploading={uploading && !editingGalleryId} />
+        <FileField label="Opening photo" hint="Fills the screen at the top of the Gallery page." value={galleryHeroUrl} onFiles={handleHeroImageUpload} uploading={uploadingHero} />
+      </div>
 
-        <div className="admin-glass-panel form-panel">
-          <h2>{editingGalleryId ? 'Edit Gallery Image' : 'Add New Gallery Image'}</h2>
-          <form onSubmit={handleGallerySubmit} className="admin-form">
-
-            <div className="form-group">
-              <label>Order (Higher numbers appear first)</label>
-              <input
-                type="number"
-                name="order"
-                value={galleryFormData.order}
-                onChange={handleGalleryInputChange}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Image</label>
-              <div className="file-upload">
-                <input
-                  type="file"
-                  accept="image/*,.heic,.heif"
-                  multiple
-                  ref={galleryFileInputRef}
-                  onChange={handleGalleryImageUpload}
-                  disabled={isUploading}
-                />
-                {isUploading && <span className="upload-status">Uploading…</span>}
-              </div>
-              <p className="field-hint">Tip: select multiple files to upload them all at once.</p>
-              <div className="input-divider">or</div>
-              <input
-                type="text"
-                name="imgUrl"
-                value={galleryFormData.imgUrl}
-                onChange={handleGalleryInputChange}
-                placeholder="Paste an image URL directly"
-              />
-              {galleryFormData.imgUrl && (
-                <div className="image-preview gallery">
-                  <img src={galleryFormData.imgUrl} alt="Preview" />
-                </div>
-              )}
-            </div>
-
-            <div className="form-actions">
-              {editingGalleryId && (
-                <button type="button" onClick={resetGalleryForm} className="admin-btn cancel">
-                  Cancel
-                </button>
-              )}
-              <button type="submit" className="admin-btn primary">
-                {editingGalleryId ? 'Update Image' : 'Add Image'}
+      {loading ? <p className="ad-loading">Loading…</p> : galleryItems.length === 0 ? (
+        <p className="ad-empty">No photos yet. Drop some in the box above.</p>
+      ) : (
+        <ul className="ad-photos">
+          {galleryItems.map((item, i) => (
+            <li key={item.id}>
+              <button type="button" onClick={() => handleGalleryEdit(item)} aria-label={`Edit photo ${i + 1}`}>
+                <img src={cloudinaryWidth(item.img, 500)} alt="" loading="lazy" />
               </button>
-            </div>
-          </form>
-        </div>
-      </div>
+              <button type="button" className="ad-icon-btn is-danger" onClick={() => handleGalleryDelete(item)} aria-label={`Delete photo ${i + 1}`}><Trash2 size={17} aria-hidden="true" /></button>
+            </li>
+          ))}
+        </ul>
+      )}
 
-      <div className="admin-right-column">
-        <div className="admin-glass-panel list-panel">
-          <h2>Current Gallery</h2>
-          <div className="achievements-list gallery-grid">
-            {galleryItems.map((item) => (
-              <div key={item.id} className="admin-achievement-card">
-                <img src={item.img} alt="Gallery" className="card-thumb" />
-                <div className="card-info">
-                  <span className="order-badge">Order: {item.order}</span>
-                  {item.originalWidth && item.originalHeight ? (
-                    <p className="card-desc">{item.originalWidth} × {item.originalHeight}</p>
-                  ) : (
-                    <p className="card-desc">Legacy height: {item.height}px</p>
-                  )}
-                </div>
-                <div className="card-actions">
-                  <button onClick={() => handleGalleryEdit(item)} className="admin-btn edit small">Edit</button>
-                  <button onClick={() => handleGalleryDelete(item)} className="admin-btn delete small">Delete</button>
-                </div>
-              </div>
-            ))}
-            {!loading && galleryItems.length === 0 && <p className="empty-state">No gallery images yet.</p>}
-          </div>
-        </div>
-      </div>
-    </div>
+      {editingGalleryId && (
+        <EditorPanel title={editingGalleryId === 'new' ? 'Add photo' : 'Edit photo'} value={galleryFormData} onSave={handleGallerySave} onClose={() => setEditingGalleryId(null)} busy={uploading}>
+          <FileField
+            label="Photo"
+            value={galleryFormData.imgUrl}
+            onFiles={handleGalleryReplace}
+            onLink={(imgUrl) => setGalleryFormData(prev => ({ ...prev, imgUrl, originalWidth: null, originalHeight: null }))}
+            uploading={uploading}
+          />
+          <Field label="Position in the gallery" type="number" value={galleryFormData.order} onChange={(order) => setGalleryFormData(prev => ({ ...prev, order }))} required hint="Higher numbers come first." />
+        </EditorPanel>
+      )}
+    </>
   );
 };
 

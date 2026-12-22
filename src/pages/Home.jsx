@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
-import { collection, doc, onSnapshot } from 'firebase/firestore';
+import { collection, onSnapshot } from 'firebase/firestore';
 import { Link, useLocation } from 'react-router-dom';
 import { db } from '../firebase';
 import VariableProximity from '../components/VariableProximity';
@@ -11,45 +11,18 @@ import GateHero from '../components/GateHero/GateHero';
 import Wins from '../components/GateHero/Wins';
 import Seo from '../components/Seo';
 import useEventNow from '../hooks/useEventNow';
+import useHomeContent from '../hooks/useHomeContent';
 import { useIsMobile } from '../hooks/useIsMobile';
 import { getHomepageEventAnnouncements } from '../lib/eventSchedule';
 import { API_URL } from '../lib/apiUrl';
+import { cropAt, ORIGINAL_HOME } from '../lib/homeContent';
 import './Home.css';
 
-// A compressed copy of Teamvideo.mp4 without sound (8.5 MB instead of 42 MB).
-const DEFAULT_VIDEO = '/TRFPV_Assets/Teamvideo-web.mp4';
+const DEFAULT_VIDEO = ORIGINAL_HOME.backgroundVideoUrl;
 
 // People who asked for less motion get the plain hero, the motto over the team
 // video, instead of the flight through the gates.
 const wantsMotion = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-const isMediaUrl = (value) => {
-  if (typeof value !== 'string') return false;
-
-  const normalized = value.trim().toLowerCase();
-  return normalized.includes('res.cloudinary.com')
-    || normalized.includes('/video/upload/')
-    || normalized.endsWith('.mp4')
-    || normalized.endsWith('.webm')
-    || normalized.endsWith('.mov');
-};
-
-const getAboutText = (value, fallback) => {
-  if (typeof value !== 'string') return fallback;
-
-  const text = value.trim();
-  return text && !isMediaUrl(text) ? text : fallback;
-};
-
-const getVideoUrl = (value) => {
-  if (typeof value !== 'string') return DEFAULT_VIDEO;
-
-  const url = value.trim();
-  return url ? url : DEFAULT_VIDEO;
-};
-
-const DEFAULT_ABOUT =
-  "Team Rotor FPV is VIT's premier first-person-view drone racing and engineering team. We design, build, and fly high-performance racing drones from the ground up — pushing the limits of aerodynamics, electronics, and control systems. United by a passion for flight, we compete at national and international stages while fostering hands-on technical education for the next generation of engineers.";
 
 const EMPTY_CONTACT_FORM = {
   queryType: '',
@@ -63,8 +36,9 @@ const EMPTY_CONTACT_FORM = {
 
 const Home = () => {
   const containerRef = useRef(null);
-  const [videoSrc, setVideoSrc] = useState(DEFAULT_VIDEO);
-  const [aboutText, setAboutText] = useState(DEFAULT_ABOUT);
+  const { content, loading } = useHomeContent();
+  const [brokenVideo, setBrokenVideo] = useState(null);
+  const videoSrc = content.backgroundVideoUrl === brokenVideo ? DEFAULT_VIDEO : content.backgroundVideoUrl;
   const [events, setEvents] = useState([]);
   const [formData, setFormData] = useState(EMPTY_CONTACT_FORM);
   const [status, setStatus] = useState({ loading: false, success: false, error: '' });
@@ -79,23 +53,6 @@ const Home = () => {
   }, [location]);
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(doc(db, 'settings', 'home'), (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        setVideoSrc(getVideoUrl(data.backgroundVideoUrl));
-        setAboutText(getAboutText(data.aboutUs, DEFAULT_ABOUT));
-      } else {
-        setVideoSrc(DEFAULT_VIDEO);
-        setAboutText(DEFAULT_ABOUT);
-      }
-    }, (error) => {
-      console.error("Error fetching home settings:", error);
-    });
-
-    return () => unsubscribe();
-  }, []);
-
-  useEffect(() => {
     const unsubscribe = onSnapshot(collection(db, 'events'), (snapshot) => {
       setEvents(snapshot.docs.map((eventDoc) => ({ id: eventDoc.id, ...eventDoc.data() })));
     }, (error) => {
@@ -104,9 +61,7 @@ const Home = () => {
     return () => unsubscribe();
   }, []);
 
-  const handleVideoError = () => {
-    if (videoSrc !== DEFAULT_VIDEO) setVideoSrc(DEFAULT_VIDEO);
-  };
+  const handleVideoError = () => setBrokenVideo(videoSrc);
 
   // The hero quote fades out as the user scrolls into the page. We drive it with
   // a 0→1 progress var so the actual animation lives in CSS.
@@ -221,7 +176,7 @@ const Home = () => {
       ) : gateHero ? (
         <>
           {backdrop}
-          <GateHero heroRef={containerRef}>{ticker}</GateHero>
+          <GateHero content={content} loading={loading} heroRef={containerRef}>{ticker}</GateHero>
         </>
       ) : (
         <>
@@ -244,7 +199,7 @@ const Home = () => {
               </h1>
             </div>
           </div>
-          <Wins photo />
+          <Wins content={content} photo />
         </>
       )}
 
@@ -255,7 +210,7 @@ const Home = () => {
           </h2>
           {/* On phones the text sits right on the footage, so it gets a card. */}
           <div className={isMobile ? 'glass-form-card home-about-card' : undefined}>
-            {aboutText
+            {content.aboutUs
               .split('\n')
               .filter((line) => line.trim() !== '')
               .map((line, idx) => (
@@ -263,7 +218,7 @@ const Home = () => {
               ))}
           </div>
         </div>
-        {!isMobile && <img className="about-photo" src="/TRFPV_Assets/home/team.webp" width="1600" height="1206" alt="The team at dusk with their drones" loading="lazy" />}
+        {!isMobile && <img className="about-photo" src={content.photos.about.url} alt="Team RotorFPV with their drones" style={cropAt(content.photos.about.focus)} loading="lazy" />}
       </section>
 
       <section id="contact" className="home-contact-section">
@@ -276,17 +231,14 @@ const Home = () => {
                 Connect <br />
                 <span className="italic-text">with us.</span>
               </h2>
-              <p className="contact-description">
-                Want to join, sponsor us, or send a meme?<br />
-                Write to us.
-              </p>
+              <p className="contact-description">{content.contactText}</p>
 
               <hr className="contact-divider" />
 
               <div className="contact-info-row">
                 <span className="info-label">EMAIL</span>
-                <a href="mailto:teamrotorfpv@vit.ac.in" className="info-value">
-                  teamrotorfpv@vit.ac.in
+                <a href={`mailto:${content.contactEmail}`} className="info-value">
+                  {content.contactEmail}
                 </a>
               </div>
             </div>

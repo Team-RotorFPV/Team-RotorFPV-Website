@@ -2,6 +2,12 @@ import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, query, orderBy, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { logAdminAction } from '../../lib/adminApi';
+import EditorPanel from './ui/EditorPanel';
+import Field from './ui/Field';
+import Row from './ui/Row';
+import Switch from './ui/Switch';
+import TabHead from './ui/TabHead';
+import { confirmAction, notify, notifyError } from './ui/notify';
 
 /* Brand icons (react-icons) */
 import { FaInstagram, FaYoutube, FaLinkedin, FaGithub, FaFacebook, FaWhatsapp, FaDiscord, FaSpotify, FaTwitch } from 'react-icons/fa';
@@ -11,7 +17,7 @@ import { FaXTwitter, FaThreads, FaTelegram as FaTelegramBrand } from 'react-icon
 import {
   Mail, Globe, Link as LinkIcon, Phone, MapPin, Music,
   ShoppingBag, FileText, Calendar, Users, Rss, Disc,
-  ExternalLink, Eye, EyeOff,
+  ExternalLink, Plus,
 } from 'lucide-react';
 
 /* ── All supported icons ── */
@@ -50,7 +56,7 @@ const EMPTY_FORM = { title: '', url: '', icon: 'link', order: 10, enabled: true 
 const SocialsTab = () => {
   const [links, setLinks] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [editingId, setEditingId] = useState(null);
+  const [editingId, setEditingId] = useState(null); // an id, 'new', or null
   const [formData, setFormData] = useState(EMPTY_FORM);
 
   /* Real-time sync */
@@ -66,21 +72,14 @@ const SocialsTab = () => {
     return () => unsub();
   }, []);
 
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value,
-    }));
-  };
+  const change = (name) => (value) => setFormData(prev => ({ ...prev, [name]: value }));
 
-  const resetForm = () => {
-    setFormData(EMPTY_FORM);
-    setEditingId(null);
+  const handleAdd = () => {
+    setFormData({ ...EMPTY_FORM, order: Math.max(0, ...links.map(link => Number(link.order) || 0)) + 10 });
+    setEditingId('new');
   };
 
   const handleEdit = (item) => {
-    setEditingId(item.id);
     setFormData({
       title: item.title || '',
       url: item.url || '',
@@ -88,35 +87,33 @@ const SocialsTab = () => {
       order: item.order ?? 10,
       enabled: item.enabled !== false,
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setEditingId(item.id);
   };
 
   const handleDelete = async (item) => {
-    if (window.confirm(`Delete "${item.title}"?`)) {
-      try {
-        await deleteDoc(doc(db, 'social_links', item.id));
-        await logAdminAction('DELETE', 'SocialLink', `Deleted social link: ${item.title}`);
-      } catch (error) {
-        console.error('Delete error:', error);
-        alert('Failed to delete. You might not have permission.');
-      }
+    if (!await confirmAction({ title: `Delete ${item.title}?`, text: 'To take it off the website for a while, switch it off instead.', action: 'Delete' })) return;
+    try {
+      await deleteDoc(doc(db, 'social_links', item.id));
+      await logAdminAction('DELETE', 'SocialLink', `Deleted social link: ${item.title}`);
+      notify(`${item.title} deleted.`);
+    } catch (error) {
+      console.error('Delete error:', error);
+      notifyError('This was not deleted. You might not have permission.');
     }
   };
 
-  const handleToggleEnabled = async (item) => {
+  const handleToggleEnabled = async (item, enabled) => {
     try {
-      const newEnabled = item.enabled === false ? true : false;
-      await updateDoc(doc(db, 'social_links', item.id), { enabled: newEnabled });
+      await updateDoc(doc(db, 'social_links', item.id), { enabled });
       await logAdminAction('UPDATE', 'SocialLink',
-        `${newEnabled ? 'Enabled' : 'Disabled'} social link: ${item.title}`);
+        `${enabled ? 'Enabled' : 'Disabled'} social link: ${item.title}`);
     } catch (error) {
       console.error('Toggle error:', error);
+      notifyError('This was not saved. You might not have permission.');
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
+  const handleSave = async () => {
     const dataToSave = {
       title: formData.title.trim(),
       url: formData.url.trim(),
@@ -125,220 +122,76 @@ const SocialsTab = () => {
       enabled: formData.enabled,
     };
 
-    if (!dataToSave.title || !dataToSave.url) {
-      alert('Title and URL are required.');
-      return;
-    }
-
     try {
-      if (editingId) {
-        await updateDoc(doc(db, 'social_links', editingId), dataToSave);
-        await logAdminAction('UPDATE', 'SocialLink', `Updated social link: ${dataToSave.title}`);
-      } else {
+      if (editingId === 'new') {
         await addDoc(collection(db, 'social_links'), dataToSave);
         await logAdminAction('CREATE', 'SocialLink', `Created social link: ${dataToSave.title}`);
+      } else {
+        await updateDoc(doc(db, 'social_links', editingId), dataToSave);
+        await logAdminAction('UPDATE', 'SocialLink', `Updated social link: ${dataToSave.title}`);
       }
-      resetForm();
+      notify(`${dataToSave.title} saved.`);
+      return true;
     } catch (error) {
       console.error('Save error:', error);
-      alert('Failed to save. You might not have permission.');
+      notifyError('This was not saved. You might not have permission.');
+      return false;
     }
   };
 
-  const SelectedIcon = ICON_MAP[formData.icon] || LinkIcon;
-
   return (
-    <div className="admin-grid">
-      {/* ── Left: Form ── */}
-      <div className="admin-left-column">
-        <div className="admin-glass-panel form-panel">
-          <h2>{editingId ? 'Edit Social Link' : 'Add Social Link'}</h2>
-          <form onSubmit={handleSubmit} className="admin-form">
+    <>
+      <TabHead title="Social links" text="Shown in the website's footer and on socials.teamrotorfpv.com.">
+        <button type="button" className="ad-btn is-main" onClick={handleAdd}><Plus size={18} aria-hidden="true" />Add link</button>
+      </TabHead>
 
-            <div className="form-group">
-              <label>Title</label>
-              <input
-                type="text"
-                name="title"
-                value={formData.title}
-                onChange={handleChange}
-                required
-                placeholder="e.g. Instagram"
-              />
+      {loading ? <p className="ad-loading">Loading…</p> : links.length === 0 ? (
+        <p className="ad-empty">No links yet. Add the first one.</p>
+      ) : (
+        <ul className="ad-list">
+          {links.map((item) => {
+            const Icon = ICON_MAP[item.icon] || LinkIcon;
+            return (
+              <Row
+                key={item.id}
+                picture={<Icon size={20} aria-hidden="true" />}
+                shape="round"
+                title={item.title}
+                detail={item.url}
+                isHidden={item.enabled === false}
+                onOpen={() => handleEdit(item)}
+                onDelete={() => handleDelete(item)}
+              >
+                <Switch label={<span className="sr-only">Show {item.title}</span>} checked={item.enabled !== false} onChange={(enabled) => handleToggleEnabled(item, enabled)} />
+              </Row>
+            );
+          })}
+        </ul>
+      )}
+
+      {editingId && (
+        <EditorPanel title={editingId === 'new' ? 'Add link' : 'Edit link'} value={formData} onSave={handleSave} onClose={() => setEditingId(null)}>
+          <Field label="Name" value={formData.title} onChange={change('title')} required placeholder="Instagram" />
+          <Field label="Link" type="url" value={formData.url} onChange={change('url')} required placeholder="https://instagram.com/teamrotorfpv" />
+          <fieldset className="ad-field ad-icons">
+            <legend>Icon</legend>
+            <div>
+              {ICON_OPTIONS.map((option) => {
+                const Icon = option.component;
+                return (
+                  <label key={option.key} title={option.label}>
+                    <input type="radio" name="icon" className="sr-only" checked={formData.icon === option.key} onChange={() => change('icon')(option.key)} aria-label={option.label} />
+                    <Icon size={20} aria-hidden="true" />
+                  </label>
+                );
+              })}
             </div>
-
-            <div className="form-group">
-              <label>URL</label>
-              <input
-                type="url"
-                name="url"
-                value={formData.url}
-                onChange={handleChange}
-                required
-                placeholder="https://instagram.com/teamrotorfpv"
-              />
-            </div>
-
-            <div className="form-row">
-              <div className="form-group" style={{ flex: 2 }}>
-                <label>Icon</label>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <div style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    width: '38px',
-                    height: '38px',
-                    borderRadius: '8px',
-                    background: 'rgba(100, 255, 218, 0.08)',
-                    color: 'var(--accent)',
-                    flexShrink: 0,
-                  }}>
-                    <SelectedIcon size={20} />
-                  </div>
-                  <select
-                    name="icon"
-                    value={formData.icon}
-                    onChange={handleChange}
-                    style={{ flex: 1 }}
-                  >
-                    {ICON_OPTIONS.map(opt => (
-                      <option key={opt.key} value={opt.key}>{opt.label}</option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="form-group" style={{ flex: 1 }}>
-                <label>Order</label>
-                <input
-                  type="number"
-                  name="order"
-                  value={formData.order}
-                  onChange={handleChange}
-                  required
-                  min="0"
-                />
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
-                <input
-                  type="checkbox"
-                  name="enabled"
-                  checked={formData.enabled}
-                  onChange={handleChange}
-                  style={{ width: '16px', height: '16px', accentColor: 'var(--accent)' }}
-                />
-                Visible on link tree &amp; footer
-              </label>
-            </div>
-
-            <div className="form-actions">
-              {editingId && (
-                <button type="button" onClick={resetForm} className="admin-btn cancel">
-                  Cancel
-                </button>
-              )}
-              <button type="submit" className="admin-btn primary">
-                {editingId ? 'Update Link' : 'Add Link'}
-              </button>
-            </div>
-          </form>
-        </div>
-
-        {/* Info box */}
-        <div className="admin-glass-panel" style={{ marginTop: '16px', padding: '16px 20px' }}>
-          <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.6, margin: 0 }}>
-            <strong style={{ color: 'var(--accent)' }}>💡 Tip:</strong> Links added here
-            appear on both <strong>socials.teamrotorfpv.com</strong> and the
-            main website footer. Use the <em>order</em> field to control sort
-            (lower = first). Toggle visibility without deleting.
-          </p>
-        </div>
-      </div>
-
-      {/* ── Right: List ── */}
-      <div className="admin-right-column">
-        <div className="admin-glass-panel list-panel">
-          <h2>Current Social Links</h2>
-          <div className="achievements-list">
-            {links.map((item) => {
-              const Icon = ICON_MAP[item.icon] || LinkIcon;
-              const isDisabled = item.enabled === false;
-              return (
-                <div
-                  key={item.id}
-                  className="admin-achievement-card"
-                  style={{ opacity: isDisabled ? 0.5 : 1 }}
-                >
-                  <div className="card-info" style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      width: '36px',
-                      height: '36px',
-                      borderRadius: '8px',
-                      background: 'rgba(100, 255, 218, 0.08)',
-                      color: 'var(--accent)',
-                      flexShrink: 0,
-                    }}>
-                      <Icon size={18} />
-                    </div>
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {item.title}
-                        <span className="order-badge">#{item.order}</span>
-                        {isDisabled && (
-                          <span style={{
-                            fontSize: '11px',
-                            padding: '2px 6px',
-                            borderRadius: '4px',
-                            background: 'rgba(255, 77, 79, 0.15)',
-                            color: '#ff4d4f',
-                          }}>
-                            Hidden
-                          </span>
-                        )}
-                      </h3>
-                      <p className="card-desc" style={{
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        whiteSpace: 'nowrap',
-                        maxWidth: '300px',
-                      }}>
-                        {item.url}
-                      </p>
-                    </div>
-                  </div>
-                  <div className="card-actions" style={{ display: 'flex', gap: '6px' }}>
-                    <button
-                      onClick={() => handleToggleEnabled(item)}
-                      className="admin-btn edit small"
-                      title={isDisabled ? 'Enable' : 'Disable'}
-                      style={{ padding: '6px' }}
-                    >
-                      {isDisabled ? <Eye size={15} /> : <EyeOff size={15} />}
-                    </button>
-                    <button onClick={() => handleEdit(item)} className="admin-btn edit small">
-                      Edit
-                    </button>
-                    <button onClick={() => handleDelete(item)} className="admin-btn delete small">
-                      Delete
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-            {!loading && links.length === 0 && (
-              <p className="empty-state">No social links yet. Add one above.</p>
-            )}
-          </div>
-        </div>
-      </div>
-    </div>
+          </fieldset>
+          <Field label="Position" type="number" min="0" value={formData.order} onChange={change('order')} required hint="Lower numbers come first." />
+          <Switch label="Show on the website" checked={formData.enabled} onChange={change('enabled')} />
+        </EditorPanel>
+      )}
+    </>
   );
 };
 

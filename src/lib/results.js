@@ -5,9 +5,10 @@ const PLACES = { '1st': '1st', first: '1st', '2nd': '2nd', second: '2nd', '3rd':
 
 /**
  * "2nd place", "Champions", "1st in Innovation"… or null when the text doesn't
- * name a podium finish or an award.
+ * name a podium finish or an award. A result typed in the admin comes first.
  */
-export function getResult({ title = '', description = '' }) {
+export function getResult({ title = '', description = '', result = '' }) {
+  if (result.trim()) return result.trim();
   const text = `${title}. ${description}`;
 
   if (/\bchampionship title\b|\bcrowned champions?\b/i.test(text)) return 'Champions';

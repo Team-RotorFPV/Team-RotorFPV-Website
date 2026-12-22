@@ -1,7 +1,17 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, query, orderBy, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { Handshake, Plus } from 'lucide-react';
 import { db } from '../../firebase';
-import { uploadFile, deleteCloudinaryImage, logAdminAction } from '../../lib/adminApi';
+import { deleteCloudinaryImage, logAdminAction } from '../../lib/adminApi';
+import { cloudinaryWidth } from '../../lib/cloudinary';
+import EditorPanel from './ui/EditorPanel';
+import Field from './ui/Field';
+import FileField from './ui/FileField';
+import Row from './ui/Row';
+import Switch from './ui/Switch';
+import TabHead from './ui/TabHead';
+import { confirmAction, notify, notifyError } from './ui/notify';
+import useUpload from './ui/useUpload';
 
 const EMPTY_SPONSOR_FORM = { name: '', website: '', logo: '', order: 0, isActive: true };
 
@@ -13,16 +23,15 @@ const DEFAULT_PAGE_SETTINGS = {
   whySponsorUs: ''
 };
 
+const MAX_MB = 20;
+
 const SponsorsTab = ({ user }) => {
   const [sponsors, setSponsors] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [editingSponsorId, setEditingSponsorId] = useState(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [sponsorFormData, setSponsorFormData] = useState(EMPTY_SPONSOR_FORM);
   const [sponsorPageSettings, setSponsorPageSettings] = useState(DEFAULT_PAGE_SETTINGS);
-  const sponsorFileInputRef = useRef(null);
-  const sponsorSettingsTeamImageRef = useRef(null);
-  const sponsorSettingsBrochureRef = useRef(null);
+  const [editing, setEditing] = useState(null); // a sponsor's id, 'new', 'page', or null
+  const [form, setForm] = useState(null);
+  const [uploading, upload] = useUpload();
 
   useEffect(() => {
     const unsubSettings = onSnapshot(doc(db, 'settings', 'sponsors'), (docSnap) => {
@@ -54,359 +63,178 @@ const SponsorsTab = ({ user }) => {
     };
   }, []);
 
-  const handleSponsorInputChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setSponsorFormData(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value
-    }));
+  const change = (name) => (value) => setForm(prev => ({ ...prev, [name]: value }));
+
+  const open = (what, values) => {
+    setForm(values);
+    setEditing(what);
   };
 
-  const handleSponsorImageUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+  const handleSponsorAdd = () => open('new', { ...EMPTY_SPONSOR_FORM, order: Math.max(-1, ...sponsors.map(s => Number(s.order) || 0)) + 1 });
 
-    if (!sponsorFormData.name) {
-      alert("Please enter the sponsor's name before uploading their logo.");
-      e.target.value = '';
+  const handleSponsorEdit = (item) => open(item.id, {
+    name: item.name || '',
+    website: item.website || '',
+    logo: item.logo || '',
+    order: item.order || 0,
+    isActive: item.isActive !== false
+  });
+
+  const handleLogoUpload = async ([file]) => {
+    const data = await upload(file, `sponsor-us/${form.name.trim().replace(/\s+/g, '-')}`);
+    if (data) change('logo')(data.secure_url);
+  };
+
+  const handlePageUpload = async (file, type) => {
+    if (file.size > MAX_MB * 1024 * 1024) {
+      notifyError(`That file is ${Math.round(file.size / 1024 / 1024)} MB. The most is ${MAX_MB} MB.`);
       return;
     }
-
-    setIsUploading(true);
-    try {
-      const folder = `sponsor-us/${sponsorFormData.name.trim().replace(/\s+/g, '-')}`;
-      const { ok, data: uploadedImage } = await uploadFile(file, folder);
-      if (ok && uploadedImage.secure_url) {
-        setSponsorFormData(prev => ({ ...prev, logo: uploadedImage.secure_url }));
-      } else {
-        alert(uploadedImage.error || "Upload failed.");
-      }
-    } catch (error) {
-      console.error("Upload error:", error);
-      alert("Error uploading image.");
-    } finally {
-      setIsUploading(false);
-      if (sponsorFileInputRef.current) sponsorFileInputRef.current.value = '';
+    const data = await upload(file, type === 'teamImage' ? 'sponsor-us/team-image' : 'sponsor-us');
+    if (data) {
+      const saved = { url: data.secure_url, publicId: data.public_id || '' };
+      change(type)(type === 'brochure' ? { ...saved, name: file.name } : saved);
     }
-  };
-
-  const resetSponsorForm = () => {
-    setSponsorFormData(EMPTY_SPONSOR_FORM);
-    setEditingSponsorId(null);
-  };
-
-  const handleSponsorEdit = (item) => {
-    setEditingSponsorId(item.id);
-    setSponsorFormData({
-      name: item.name || '',
-      website: item.website || '',
-      logo: item.logo || '',
-      order: item.order || 0,
-      isActive: item.isActive !== false
-    });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSponsorDelete = async (item) => {
-    if (window.confirm("Are you sure you want to delete this sponsor?")) {
-      try {
-        await deleteDoc(doc(db, 'sponsors', item.id));
-        await deleteCloudinaryImage(item.logo);
-        await logAdminAction('DELETE', 'Sponsor', `Deleted sponsor: ${item.name}`);
-      } catch (error) {
-        console.error("Delete Error:", error);
-        alert("Failed to delete sponsor.");
-      }
+    if (!await confirmAction({ title: `Delete ${item.name}?`, text: 'It disappears from the website, with its logo. To hide it for a while, edit it and switch it off instead.', action: 'Delete' })) return;
+    try {
+      await deleteDoc(doc(db, 'sponsors', item.id));
+      await deleteCloudinaryImage(item.logo);
+      await logAdminAction('DELETE', 'Sponsor', `Deleted sponsor: ${item.name}`);
+      notify(`${item.name} deleted.`);
+    } catch (error) {
+      console.error("Delete Error:", error);
+      notifyError('This was not deleted. You might not have permission.');
     }
   };
 
-  const handleSponsorSubmit = async (e) => {
-    e.preventDefault();
-    if (!sponsorFormData.name || !sponsorFormData.logo) {
-      alert("Name and Logo are required.");
-      return;
+  const saveSponsor = async () => {
+    if (!form.logo) {
+      notifyError('Add a logo first.');
+      return false;
     }
     const dataToSave = {
-      name: sponsorFormData.name,
-      website: sponsorFormData.website,
-      logo: sponsorFormData.logo,
-      order: Number(sponsorFormData.order),
-      isActive: sponsorFormData.isActive,
+      name: form.name,
+      website: form.website,
+      logo: form.logo,
+      order: Number(form.order),
+      isActive: form.isActive,
       updatedAt: serverTimestamp(),
       updatedBy: user.email
     };
 
     try {
-      if (editingSponsorId) {
-        const oldItem = sponsors.find(s => s.id === editingSponsorId);
-        if (oldItem && oldItem.logo && oldItem.logo !== sponsorFormData.logo) {
-          await deleteCloudinaryImage(oldItem.logo);
-        }
-        await updateDoc(doc(db, 'sponsors', editingSponsorId), dataToSave);
-        await logAdminAction('UPDATE', 'Sponsor', `Updated sponsor: ${dataToSave.name}`);
-      } else {
+      if (editing === 'new') {
         dataToSave.createdAt = serverTimestamp();
         dataToSave.createdBy = user.email;
         await addDoc(collection(db, 'sponsors'), dataToSave);
         await logAdminAction('CREATE', 'Sponsor', `Added sponsor: ${dataToSave.name}`);
+      } else {
+        const oldItem = sponsors.find(s => s.id === editing);
+        if (oldItem && oldItem.logo && oldItem.logo !== form.logo) {
+          await deleteCloudinaryImage(oldItem.logo);
+        }
+        await updateDoc(doc(db, 'sponsors', editing), dataToSave);
+        await logAdminAction('UPDATE', 'Sponsor', `Updated sponsor: ${dataToSave.name}`);
       }
-      resetSponsorForm();
+      notify(`${dataToSave.name} saved.`);
+      return true;
     } catch (error) {
       console.error("Save Error:", error);
-      alert("Failed to save sponsor.");
+      notifyError('This was not saved. You might not have permission.');
+      return false;
     }
   };
 
-  const handleSponsorSettingsChange = (e) => {
-    const { name, value } = e.target;
-    setSponsorPageSettings(prev => ({ ...prev, [name]: value }));
-  };
-
-  const handleSponsorSettingsUpload = async (e, type) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    if (file.size > 20 * 1024 * 1024) {
-      alert("File is too large! Maximum size is 20MB.");
-      return;
-    }
-
-    setIsUploading(true);
-    const folder = type === 'teamImage' ? 'sponsor-us/team-image' : 'sponsor-us';
-
-    try {
-      const { ok, data: uploadedMedia } = await uploadFile(file, folder);
-      if (ok && uploadedMedia.secure_url) {
-        if (type === 'teamImage') {
-          if (sponsorPageSettings.teamImage?.url) {
-            await deleteCloudinaryImage(sponsorPageSettings.teamImage.url);
-          }
-          setSponsorPageSettings(prev => ({
-            ...prev,
-            teamImage: { url: uploadedMedia.secure_url, publicId: uploadedMedia.public_id || '' }
-          }));
-        } else if (type === 'brochure') {
-          if (sponsorPageSettings.brochure?.url) {
-            await deleteCloudinaryImage(sponsorPageSettings.brochure.url);
-          }
-          setSponsorPageSettings(prev => ({
-            ...prev,
-            brochure: { url: uploadedMedia.secure_url, publicId: uploadedMedia.public_id || '', name: file.name }
-          }));
-        }
-      } else {
-        alert(uploadedMedia.error || "Upload failed.");
-      }
-    } catch (error) {
-      console.error("Upload error:", error);
-      alert("Error uploading file.");
-    } finally {
-      setIsUploading(false);
-      if (type === 'teamImage' && sponsorSettingsTeamImageRef.current) sponsorSettingsTeamImageRef.current.value = '';
-      if (type === 'brochure' && sponsorSettingsBrochureRef.current) sponsorSettingsBrochureRef.current.value = '';
-    }
-  };
-
-  const handleSponsorSettingsSubmit = async (e) => {
-    e.preventDefault();
+  const savePage = async () => {
     try {
       await setDoc(doc(db, 'settings', 'sponsors'), {
-        ...sponsorPageSettings,
+        ...form,
         updatedAt: serverTimestamp(),
         updatedBy: user.email
       }, { merge: true });
+      // The files this replaced, now that the page no longer uses them.
+      for (const type of ['teamImage', 'brochure']) {
+        const old = sponsorPageSettings[type]?.url;
+        if (old && old !== form[type].url) await deleteCloudinaryImage(old);
+      }
       await logAdminAction('UPDATE', 'SponsorsSettings', 'Updated Sponsor Us Page Settings');
-      alert("Sponsors Page Settings updated successfully!");
+      notify('Saved. The Sponsor Us page shows it now.');
+      return true;
     } catch (error) {
       console.error("Save Error:", error);
-      alert("Failed to save Sponsor Page Settings.");
+      notifyError('This was not saved. You might not have permission.');
+      return false;
     }
   };
 
+  const { teamImage, brochure, description } = sponsorPageSettings;
+
   return (
-    <div className="admin-grid">
-      <div className="admin-span-full">
-        <div className="admin-glass-panel form-panel">
-          <h2>Sponsors Page Settings</h2>
-          <form onSubmit={handleSponsorSettingsSubmit} className="admin-form">
-            <div className="form-group">
-              <label>Description</label>
-              <textarea
-                name="description"
-                value={sponsorPageSettings.description}
-                onChange={handleSponsorSettingsChange}
-                rows="3"
-                placeholder="e.g. Partnering with Team Rotor FPV provides..."
-              ></textarea>
-            </div>
+    <>
+      <TabHead title="Sponsors" text="The Sponsor Us page: its text, photo and brochure, and the sponsors on it." page="/sponsor-us">
+        <button type="button" className="ad-btn is-main" onClick={handleSponsorAdd}><Plus size={18} aria-hidden="true" />Add sponsor</button>
+      </TabHead>
 
-            <div className="form-row">
-              <div className="form-group">
-                <label>Team Image</label>
-                <input
-                  type="file"
-                  accept="image/*,.heic,.heif"
-                  ref={sponsorSettingsTeamImageRef}
-                  onChange={(e) => handleSponsorSettingsUpload(e, 'teamImage')}
-                  disabled={isUploading}
-                />
-                {sponsorPageSettings.teamImage?.url && (
-                  <div className="image-preview achievement stack-sm">
-                    <img src={sponsorPageSettings.teamImage.url} alt="Team" />
-                  </div>
-                )}
-              </div>
-              <div className="form-group">
-                <label>Brochure PDF</label>
-                <input
-                  type="file"
-                  accept="application/pdf"
-                  ref={sponsorSettingsBrochureRef}
-                  onChange={(e) => handleSponsorSettingsUpload(e, 'brochure')}
-                  disabled={isUploading}
-                />
-                {sponsorPageSettings.brochure?.url && (
-                  <div className="stack-sm">
-                    <p className="field-hint">Current: {sponsorPageSettings.brochure.name || 'Brochure PDF'}</p>
-                    <a href={sponsorPageSettings.brochure.url} target="_blank" rel="noreferrer" className="file-link">Preview PDF</a>
-                  </div>
-                )}
-              </div>
-            </div>
+      <button type="button" className="ad-part ad-glass" onClick={() => open('page', sponsorPageSettings)}>
+        {teamImage?.url && <img src={cloudinaryWidth(teamImage.url, 700)} alt="" />}
+        <span>
+          <strong>Page text, photo and brochure</strong>
+          <span className="ad-part-text">{description || 'Using the original text.'}</span>
+          {brochure?.url ? `Brochure: ${brochure.name || 'uploaded'}` : 'No brochure yet'}
+        </span>
+      </button>
 
-            <div className="form-group">
-              <label>Why Sponsor Us</label>
-              <textarea
-                name="whySponsorUs"
-                value={sponsorPageSettings.whySponsorUs}
-                onChange={handleSponsorSettingsChange}
-                rows="3"
-                placeholder="e.g. By sponsoring us, you gain valuable brand visibility..."
-              ></textarea>
-            </div>
+      {loading ? <p className="ad-loading">Loading…</p> : sponsors.length === 0 ? (
+        <p className="ad-empty">No sponsors yet. Add the first one.</p>
+      ) : (
+        <ul className="ad-list">
+          {sponsors.map((item) => (
+            <Row
+              key={item.id}
+              picture={item.logo ? cloudinaryWidth(item.logo, 300) : <Handshake size={20} aria-hidden="true" />}
+              shape="logo"
+              title={item.name}
+              tag={!item.isActive && 'Hidden'}
+              detail={item.website}
+              isHidden={!item.isActive}
+              onOpen={() => handleSponsorEdit(item)}
+              onDelete={() => handleSponsorDelete(item)}
+            />
+          ))}
+        </ul>
+      )}
 
-            <div className="form-actions">
-              <button type="submit" className="admin-btn primary" disabled={isUploading}>Save Settings</button>
-            </div>
-          </form>
-        </div>
-      </div>
+      {editing === 'page' && (
+        <EditorPanel title="Sponsor Us page" value={form} onSave={savePage} onClose={() => setEditing(null)} busy={uploading}>
+          <Field label="Opening text" as="textarea" rows={5} value={form.description} onChange={change('description')} placeholder="Partnering with Team Rotor FPV provides…" hint="Leave it empty to use the original text." />
+          <Field label="Why sponsor us" as="textarea" rows={5} value={form.whySponsorUs} onChange={change('whySponsorUs')} placeholder="By sponsoring us, you gain…" hint="Leave it empty to use the original text." />
+          <FileField label="Team photo" value={form.teamImage?.url} onFiles={([file]) => handlePageUpload(file, 'teamImage')} uploading={uploading} />
+          <FileField label="Brochure" kind="pdf" value={form.brochure?.url} fileName={form.brochure?.name} onFiles={([file]) => handlePageUpload(file, 'brochure')} uploading={uploading} />
+        </EditorPanel>
+      )}
 
-      <div className="admin-left-column">
-        <div className="admin-glass-panel form-panel">
-          <h2>{editingSponsorId ? 'Edit Sponsor' : 'Add New Sponsor'}</h2>
-          <form onSubmit={handleSponsorSubmit} className="admin-form">
-            <div className="form-group">
-              <label>Name</label>
-              <input
-                type="text"
-                name="name"
-                value={sponsorFormData.name}
-                onChange={handleSponsorInputChange}
-                required
-                placeholder="e.g. DJI"
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Website URL</label>
-              <input
-                type="url"
-                name="website"
-                value={sponsorFormData.website}
-                onChange={handleSponsorInputChange}
-                required
-                placeholder="https://www.dji.com"
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Order</label>
-              <input
-                type="number"
-                name="order"
-                value={sponsorFormData.order}
-                onChange={handleSponsorInputChange}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Logo</label>
-              <div className="file-upload">
-                <input
-                  type="file"
-                  accept="image/*,.heic,.heif"
-                  ref={sponsorFileInputRef}
-                  onChange={handleSponsorImageUpload}
-                  disabled={isUploading}
-                />
-                {isUploading && <span className="upload-status">Uploading…</span>}
-              </div>
-              <div className="input-divider">or</div>
-              <input
-                type="text"
-                name="logo"
-                value={sponsorFormData.logo}
-                onChange={handleSponsorInputChange}
-                placeholder="Paste an image URL directly"
-                required
-              />
-              {sponsorFormData.logo && (
-                <div className="image-preview achievement contain">
-                  <img src={sponsorFormData.logo} alt="Preview" />
-                </div>
-              )}
-            </div>
-
-            <div className="form-group checkbox-group">
-              <label>
-                <input
-                  type="checkbox"
-                  name="isActive"
-                  checked={sponsorFormData.isActive}
-                  onChange={handleSponsorInputChange}
-                />
-                Active (visible on website)
-              </label>
-            </div>
-
-            <div className="form-actions">
-              {editingSponsorId && (
-                <button type="button" onClick={resetSponsorForm} className="admin-btn cancel">
-                  Cancel
-                </button>
-              )}
-              <button type="submit" className="admin-btn primary">
-                {editingSponsorId ? 'Update Sponsor' : 'Add Sponsor'}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <div className="admin-right-column">
-        <div className="admin-glass-panel list-panel">
-          <h2>Current Sponsors</h2>
-          <div className="achievements-list">
-            {sponsors.map((item) => (
-              <div key={item.id} className={`admin-achievement-card ${!item.isActive ? 'inactive-member' : ''}`}>
-                <div className="card-info">
-                  <h3>{item.name} <span className={`status-badge ${item.isActive ? 'active' : 'inactive'}`}>{item.isActive ? 'Active' : 'Inactive'}</span></h3>
-                  <span className="order-badge">Order: {item.order}</span>
-                  <p className="card-desc"><a href={item.website} target="_blank" rel="noopener noreferrer" className="link-inherit">{item.website}</a></p>
-                </div>
-                <div className="card-actions">
-                  <button onClick={() => handleSponsorEdit(item)} className="admin-btn edit small">Edit</button>
-                  <button onClick={() => handleSponsorDelete(item)} className="admin-btn delete small">Delete</button>
-                </div>
-              </div>
-            ))}
-            {!loading && sponsors.length === 0 && <p className="empty-state">No sponsors yet.</p>}
-          </div>
-        </div>
-      </div>
-    </div>
+      {editing && editing !== 'page' && (
+        <EditorPanel title={editing === 'new' ? 'Add sponsor' : 'Edit sponsor'} value={form} onSave={saveSponsor} onClose={() => setEditing(null)} busy={uploading}>
+          <Field label="Name" value={form.name} onChange={change('name')} required placeholder="DJI" />
+          <Field label="Website" type="url" value={form.website} onChange={change('website')} required placeholder="https://www.dji.com" />
+          <FileField
+            label="Logo"
+            hint="A logo with a see-through background looks best."
+            value={form.logo}
+            whole
+            onFiles={handleLogoUpload}
+            onLink={change('logo')}
+            uploading={uploading}
+            blocked={!form.name.trim() && 'Fill in the name first'}
+          />
+          <Field label="Position in the list" type="number" value={form.order} onChange={change('order')} required hint="Lower numbers come first." />
+          <Switch label="Show on the website" checked={form.isActive} onChange={change('isActive')} />
+        </EditorPanel>
+      )}
+    </>
   );
 };
 

@@ -1,26 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, getDocs, where } from 'firebase/firestore';
 import { db } from '../../firebase';
+import { Plus, Tag } from 'lucide-react';
 import { logAdminAction } from '../../lib/adminApi';
 import { buildReadableMirrors } from '../../lib/tagGrants';
+import Chips from './ui/Chips';
+import EditorPanel from './ui/EditorPanel';
+import Field from './ui/Field';
+import Row from './ui/Row';
+import Switch from './ui/Switch';
+import { confirmAction, notify, notifyError } from './ui/notify';
+
+const EMPTY_TAG = { name: '', isGroup: true, grantsAdmin: false, grantsSuperAdmin: false, isExMember: false, grantsTags: [] };
 
 const TagsTab = () => {
   const [tags, setTags] = useState([]);
-  
-  const [newTagName, setNewTagName] = useState('');
-  const [newGrantsAdmin, setNewGrantsAdmin] = useState(false);
-  const [newGrantsSuperAdmin, setNewGrantsSuperAdmin] = useState(false);
-  const [newIsGroup, setNewIsGroup] = useState(true);
-  const [newIsExMember, setNewIsExMember] = useState(false);
-  const [newGrantsTags, setNewGrantsTags] = useState([]);
-
-  const [editingId, setEditingId] = useState(null);
-  const [editingName, setEditingName] = useState('');
-  const [editingGrantsAdmin, setEditingGrantsAdmin] = useState(false);
-  const [editingGrantsSuperAdmin, setEditingGrantsSuperAdmin] = useState(false);
-  const [editingIsGroup, setEditingIsGroup] = useState(true);
-  const [editingIsExMember, setEditingIsExMember] = useState(false);
-  const [editingGrantsTags, setEditingGrantsTags] = useState([]);
+  const [editingId, setEditingId] = useState(null); // an id, 'new', or null
+  const [form, setForm] = useState(EMPTY_TAG);
 
   useEffect(() => {
     const q = query(collection(db, 'tags'), orderBy('name', 'asc'));
@@ -30,67 +26,40 @@ const TagsTab = () => {
     return () => unsubscribe();
   }, []);
 
-  const handleAddTag = async (e) => {
-    e.preventDefault();
-    if (!newTagName.trim()) return;
+  const change = (name) => (value) => setForm(prev => ({ ...prev, [name]: value }));
 
-    try {
-      await addDoc(collection(db, 'tags'), { 
-        name: newTagName.trim(),
-        grantsAdmin: newGrantsAdmin,
-        grantsSuperAdmin: newGrantsSuperAdmin,
-        isGroup: newIsGroup,
-        isExMember: newIsExMember,
-        grantsTags: newGrantsTags
-      });
-      await logAdminAction('tag_created', 'system', `Created tag: ${newTagName.trim()}`);
-      
-      setNewTagName('');
-      setNewGrantsAdmin(false);
-      setNewGrantsSuperAdmin(false);
-      setNewIsGroup(true);
-      setNewIsExMember(false);
-      setNewGrantsTags([]);
-    } catch (error) {
-      console.error("Error adding tag:", error);
-      alert("Failed to add tag");
-    }
+  const open = (id, tag) => {
+    setForm(Object.fromEntries(Object.entries(EMPTY_TAG).map(([key, empty]) => [key, tag[key] ?? empty])));
+    setEditingId(id);
   };
 
   const handleDeleteTag = async (id, name) => {
-    if (!window.confirm(`Delete tag "${name}"? This will not remove the tag from existing users who already have it, but it will remove it from the available tags list.`)) return;
-    
+    if (!await confirmAction({ title: `Delete the tag ${name}?`, text: 'Nobody can be given it any more. People who have it keep the access they already have until their tags are next saved.', action: 'Delete' })) return;
+
     try {
       await deleteDoc(doc(db, 'tags', id));
       await logAdminAction('tag_deleted', 'system', `Deleted tag: ${name}`);
+      notify(`${name} deleted.`);
     } catch (error) {
       console.error("Error deleting tag:", error);
-      alert("Failed to delete tag");
+      notifyError('This was not deleted. Try again.');
     }
   };
 
-  const handleStartEdit = (tag) => {
-    setEditingId(tag.id);
-    setEditingName(tag.name);
-    setEditingGrantsAdmin(tag.grantsAdmin || false);
-    setEditingGrantsSuperAdmin(tag.grantsSuperAdmin || false);
-    setEditingIsGroup(tag.isGroup !== undefined ? tag.isGroup : true);
-    setEditingIsExMember(tag.isExMember || false);
-    setEditingGrantsTags(tag.grantsTags || []);
-  };
-
-  const handleSaveEdit = async (id, oldName) => {
-    if (!editingName.trim()) return;
+  const handleSave = async () => {
+    const data = { ...form, name: form.name.trim() };
+    const newName = data.name;
     try {
-      const newName = editingName.trim();
-      await updateDoc(doc(db, 'tags', id), {
-        name: newName,
-        grantsAdmin: editingGrantsAdmin,
-        grantsSuperAdmin: editingGrantsSuperAdmin,
-        isGroup: editingIsGroup,
-        isExMember: editingIsExMember,
-        grantsTags: editingGrantsTags
-      });
+      if (editingId === 'new') {
+        await addDoc(collection(db, 'tags'), data);
+        await logAdminAction('tag_created', 'system', `Created tag: ${newName}`);
+        notify(`${newName} added.`);
+        return true;
+      }
+
+      const id = editingId;
+      const oldName = tags.find(t => t.id === id)?.name;
+      await updateDoc(doc(db, 'tags', id), data);
 
       // Keep the human-readable `tagNames` mirror in sync on every user that
       // carries this tag, so the Firebase console never shows a stale name.
@@ -109,175 +78,64 @@ const TagsTab = () => {
       }
 
       await logAdminAction('tag_updated', 'system', `Updated tag: ${newName}`);
-      setEditingId(null);
+      notify(`${newName} saved.`);
+      return true;
     } catch (error) {
-      console.error("Error updating tag:", error);
-      alert("Failed to update tag");
+      console.error("Error saving tag:", error);
+      notifyError('This was not saved. Try again.');
+      return false;
     }
   };
 
+  const describe = (tag) => [
+    tag.grantsSuperAdmin ? 'Super admin' : tag.grantsAdmin ? 'Admin' : 'Own profile only',
+    tag.isGroup !== false && 'shown as a group',
+    tag.isExMember && 'hidden from the inventory',
+    tag.grantsTags?.length > 0 && `also gives ${tag.grantsTags.map(id => tags.find(t => t.id === id)?.name || id).join(' and ')}`,
+  ].filter(Boolean).join(', ');
+
   return (
-    <div className="admin-grid">
-      <div className="admin-left-column">
-        <div className="admin-glass-panel form-panel">
-          <h2>Create Tag</h2>
-          <p className="panel-desc">Tags act as user groups or roles. They can grant admin privileges or serve as groups in the inventory.</p>
-          <form onSubmit={handleAddTag} className="admin-form">
-            <div className="form-group">
-              <label>Tag Name</label>
-              <input
-                type="text"
-                value={newTagName}
-                onChange={(e) => setNewTagName(e.target.value)}
-                placeholder="e.g., Core Team"
-                required
-              />
-            </div>
-            <div className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
-              <input 
-                type="checkbox" 
-                checked={newIsGroup}
-                onChange={e => setNewIsGroup(e.target.checked)}
-              />
-              <label style={{ margin: 0 }}>Acts as a group</label>
-            </div>
-            <div className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
-              <input 
-                type="checkbox" 
-                checked={newGrantsAdmin}
-                onChange={e => setNewGrantsAdmin(e.target.checked)}
-              />
-              <label style={{ margin: 0, color: 'var(--accent)' }}>Grants Admin Access</label>
-            </div>
-            <div className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
-              <input 
-                type="checkbox" 
-                checked={newGrantsSuperAdmin}
-                onChange={e => setNewGrantsSuperAdmin(e.target.checked)}
-              />
-              <label style={{ margin: 0, color: 'var(--danger, #ff4d4f)' }}>Grants Super Admin Access</label>
-            </div>
-            <div className="form-group" style={{ flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
-              <input 
-                type="checkbox" 
-                checked={newIsExMember}
-                onChange={e => setNewIsExMember(e.target.checked)}
-              />
-              <label style={{ margin: 0, color: '#9ca3af' }}>Ex-Member Tag (Hides them from Inventory)</label>
-            </div>
-            
-            {tags.length > 0 && (
-              <div className="form-group" style={{ marginTop: '15px' }}>
-                <label style={{ fontSize: '0.9rem', marginBottom: '8px' }}>Automatically Grants Tags (1-level):</label>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                  {tags.map(t => (
-                    <label key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.85rem', background: 'rgba(255,255,255,0.05)', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer' }}>
-                      <input 
-                        type="checkbox" 
-                        checked={newGrantsTags.includes(t.id)}
-                        onChange={(e) => {
-                          if (e.target.checked) setNewGrantsTags([...newGrantsTags, t.id]);
-                          else setNewGrantsTags(newGrantsTags.filter(id => id !== t.id));
-                        }}
-                      />
-                      {t.name}
-                    </label>
-                  ))}
-                </div>
-              </div>
-            )}
+    <section className="ad-section">
+      <header>
+        <p>A tag puts people in a group and can give them access. Changing a tag here does not change people who already have it until their tags are saved again.</p>
+        <button type="button" className="ad-btn" onClick={() => open('new', EMPTY_TAG)}><Plus size={18} aria-hidden="true" />Add tag</button>
+      </header>
 
-            <div className="form-actions" style={{ marginTop: '15px' }}>
-              <button type="submit" className="admin-btn primary">Create Tag</button>
-            </div>
-          </form>
-        </div>
-      </div>
+      {tags.length === 0 ? <p className="ad-empty">No tags yet. Add the first one.</p> : (
+        <ul className="ad-list">
+          {tags.map(tag => (
+            <Row
+              key={tag.id}
+              picture={<Tag size={18} aria-hidden="true" />}
+              shape="round"
+              title={tag.name}
+              detail={describe(tag)}
+              onOpen={() => open(tag.id, tag)}
+              onDelete={() => handleDeleteTag(tag.id, tag.name)}
+            />
+          ))}
+        </ul>
+      )}
 
-      <div className="admin-right-column">
-        <div className="admin-glass-panel list-panel">
-          <h2>Existing Tags</h2>
-          <div className="achievements-list">
-            {tags.map(tag => (
-              <div key={tag.id} className="admin-achievement-card admin-user-card" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
-                {editingId === tag.id ? (
-                  <div style={{ width: '100%' }} className="admin-form">
-                    <input 
-                      type="text" 
-                      value={editingName} 
-                      onChange={e => setEditingName(e.target.value)}
-                      style={{ padding: '6px', borderRadius: '4px', border: '1px solid #ccc', background: '#fff', color: '#000', marginBottom: '10px' }}
-                    />
-                    <div style={{ display: 'flex', gap: '15px', marginBottom: '10px', fontSize: '0.85rem' }}>
-                      <label style={{ display: 'flex', gap: '4px' }}>
-                        <input type="checkbox" checked={editingIsGroup} onChange={e => setEditingIsGroup(e.target.checked)} /> Group
-                      </label>
-                      <label style={{ display: 'flex', gap: '4px', color: 'var(--accent)' }}>
-                        <input type="checkbox" checked={editingGrantsAdmin} onChange={e => setEditingGrantsAdmin(e.target.checked)} /> Admin
-                      </label>
-                      <label style={{ display: 'flex', gap: '4px', color: '#ff4d4f' }}>
-                        <input type="checkbox" checked={editingGrantsSuperAdmin} onChange={e => setEditingGrantsSuperAdmin(e.target.checked)} /> Super Admin
-                      </label>
-                      <label style={{ display: 'flex', gap: '4px', color: '#9ca3af' }}>
-                        <input type="checkbox" checked={editingIsExMember} onChange={e => setEditingIsExMember(e.target.checked)} /> Ex-Member
-                      </label>
-                    </div>
-                    
-                    <div style={{ marginBottom: '10px' }}>
-                      <label style={{ fontSize: '0.8rem', color: 'var(--text-dim)', display: 'block', marginBottom: '4px' }}>Automatically Grants Tags (1-level):</label>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                        {tags.filter(t => t.id !== tag.id).map(t => (
-                          <label key={t.id} style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.8rem', background: 'rgba(255,255,255,0.05)', padding: '2px 6px', borderRadius: '4px', cursor: 'pointer' }}>
-                            <input 
-                              type="checkbox" 
-                              checked={editingGrantsTags.includes(t.id)}
-                              onChange={(e) => {
-                                if (e.target.checked) setEditingGrantsTags([...editingGrantsTags, t.id]);
-                                else setEditingGrantsTags(editingGrantsTags.filter(id => id !== t.id));
-                              }}
-                            />
-                            {t.name}
-                          </label>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="card-actions">
-                      <button onClick={() => handleSaveEdit(tag.id, tag.name)} className="admin-btn primary small">Save</button>
-                      <button onClick={() => setEditingId(null)} className="admin-btn secondary small">Cancel</button>
-                    </div>
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                    <div>
-                      <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        {tag.name}
-                      </h3>
-                      <div style={{ display: 'flex', gap: '6px', marginTop: '6px' }}>
-                        {tag.isGroup !== false && <span className="role-badge" style={{ background: 'rgba(255,255,255,0.1)' }}>Group</span>}
-                        {tag.grantsAdmin && <span className="role-badge admin">Admin</span>}
-                        {tag.grantsSuperAdmin && <span className="role-badge super">Super Admin</span>}
-                        {tag.isExMember && <span className="role-badge" style={{ background: 'rgba(255,255,255,0.1)', color: '#9ca3af' }}>Ex-Member</span>}
-                        {tag.grantsTags && tag.grantsTags.length > 0 && (
-                          <span className="role-badge" style={{ background: 'rgba(100,255,218,0.1)', color: 'var(--accent)' }}>
-                            +{tag.grantsTags.length} Auto-assigned
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="card-actions">
-                      <button onClick={() => handleStartEdit(tag)} className="admin-btn edit small">Edit</button>
-                      <button onClick={() => handleDeleteTag(tag.id, tag.name)} className="admin-btn delete small">Delete</button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-            {tags.length === 0 && <p className="empty-state">No tags found.</p>}
-          </div>
-        </div>
-      </div>
-    </div>
+      {editingId && (
+        <EditorPanel title={editingId === 'new' ? 'Add tag' : 'Edit tag'} value={form} onSave={handleSave} onClose={() => setEditingId(null)}>
+          <Field label="Name" value={form.name} onChange={change('name')} required placeholder="Core Team" />
+          <Switch label="Admin" hint="Can change the website and read messages." checked={form.grantsAdmin} onChange={change('grantsAdmin')} />
+          <Switch label="Super admin" hint="Can also change the board, the team and who has access." checked={form.grantsSuperAdmin} onChange={change('grantsSuperAdmin')} />
+          <Switch label="Group" hint="Listed as a group here and in the inventory." checked={form.isGroup} onChange={change('isGroup')} />
+          <Switch label="Ex-member" hint="Hides these people from the inventory." checked={form.isExMember} onChange={change('isExMember')} />
+          {tags.some(t => t.id !== editingId) && (
+            <Chips
+              label="Also give these tags"
+              options={tags.filter(t => t.id !== editingId)}
+              chosen={form.grantsTags}
+              onToggle={(id) => change('grantsTags')(form.grantsTags.includes(id) ? form.grantsTags.filter(other => other !== id) : [...form.grantsTags, id])}
+              hint="Anyone who gets this tag gets those too."
+            />
+          )}
+        </EditorPanel>
+      )}
+    </section>
   );
 };
 

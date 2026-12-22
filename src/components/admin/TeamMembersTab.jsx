@@ -1,14 +1,34 @@
 import React, { useState, useEffect } from 'react';
 import { collection, doc, setDoc, deleteDoc, onSnapshot, query, orderBy, getDocs, updateDoc, where } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { logAdminAction, fetchAdmins, apiPost, syncUserPermissions } from '../../lib/adminApi';
+import { logAdminAction, fetchAdmins, apiPost, syncUserPermissions, permissionsFromTags } from '../../lib/adminApi';
 import { expandTagIds, getGrantedTagIds, buildReadableMirrors } from '../../lib/tagGrants';
+import { Archive, Plus, Trash2, User } from 'lucide-react';
 import TagsTab from './TagsTab';
 import CustomFieldsTab from './CustomFieldsTab';
+import Chips from './ui/Chips';
+import EditorPanel from './ui/EditorPanel';
+import Field from './ui/Field';
+import Row from './ui/Row';
+import TabHead from './ui/TabHead';
+import { confirmAction, notify, notifyError } from './ui/notify';
+
+const SUB_TABS = [
+  { key: 'members', label: 'People' },
+  { key: 'tags', label: 'Tags and access' },
+  { key: 'fields', label: 'Profile questions' },
+];
+
+const describeAccess = ({ admin, superAdmin }) => {
+  if (superAdmin) return 'With these tags they are a super admin: they can change everything, including who has access.';
+  if (admin) return 'With these tags they are an admin: they can change the website and read messages.';
+  return 'With these tags they can only edit their own profile.';
+};
 
 const TeamMembersTab = ({ user }) => {
   const [subTab, setSubTab] = useState('members');
   const [selectedTagFilter, setSelectedTagFilter] = useState('all');
+  const [search, setSearch] = useState('');
   const [users, setUsers] = useState([]);
   const [tags, setTags] = useState([]);
   const [customFields, setCustomFields] = useState([]);
@@ -72,14 +92,7 @@ const TeamMembersTab = ({ user }) => {
     });
   };
 
-  const handleCancelEdit = () => {
-    setEditingEmail(null);
-  };
-
-  const handleSave = async (e) => {
-    e.preventDefault();
-    if (!formData.email.trim()) return;
-
+  const handleSave = async () => {
     try {
       const email = formData.email.trim().toLowerCase();
 
@@ -99,7 +112,6 @@ const TeamMembersTab = ({ user }) => {
       if (isNew) {
         const res = await apiPost('/api/admin/users/create', payload);
         if (!res.ok) throw new Error(res.data?.error || "Failed to create user");
-        alert(`User created. A verification email has been sent to ${email}.`);
       } else {
         await setDoc(doc(db, 'users', email), payload, { merge: true });
       }
@@ -129,21 +141,23 @@ const TeamMembersTab = ({ user }) => {
         await logAdminAction('team_member_updated', 'system', `Updated team member: ${email}`);
       }
 
-      setEditingEmail(null);
+      notify(isNew ? `Added. A verification email is on its way to ${email}.` : 'Saved.');
+      return true;
     } catch (error) {
       console.error("Error saving user:", error);
-      alert(error.message || "Failed to save user");
+      notifyError(error.message || 'This was not saved. Try again.');
+      return false;
     }
   };
 
   const handleDelete = async (email) => {
     if (email === user.email) {
-      alert("You cannot delete your own profile.");
+      notifyError('You cannot archive your own profile.');
       return;
     }
     const currentAdminRec = admins.find(a => a.email === email);
     if (currentAdminRec?.isRoot) {
-      alert("You cannot delete the Root Super Admin.");
+      notifyError('The root super admin cannot be archived.');
       return;
     }
 
@@ -152,41 +166,43 @@ const TeamMembersTab = ({ user }) => {
     const isAlreadyArchived = targetUser?.isArchived === true;
 
     if (isAlreadyArchived) {
-      if (!window.confirm(`Permanently delete ${email}? This cannot be undone.`)) return;
+      if (!await confirmAction({ title: `Delete ${targetUser.name || email} for good?`, text: 'Their profile is gone and cannot be brought back.', action: 'Delete' })) return;
       try {
         await deleteDoc(doc(db, 'users', email));
         await syncUserPermissions(email, [], tags, admins);
         await logAdminAction('team_member_deleted', 'system', `Permanently deleted archived member: ${email}`);
+        notify('Deleted.');
       } catch (error) {
         console.error("Error permanently deleting user:", error);
-        alert("Failed to permanently delete user");
+        notifyError('This was not deleted. Try again.');
       }
     } else {
-      if (!window.confirm(`Archive ${email}? This will remove their permissions. You can permanently delete them afterwards.`)) return;
+      if (!await confirmAction({ title: `Archive ${targetUser?.name || email}?`, text: 'They lose their tags and can no longer sign in. You can bring them back from the archive.', action: 'Archive' })) return;
       try {
         await syncUserPermissions(email, [], tags, admins);
         await setDoc(doc(db, 'users', email), { isActive: false, isArchived: true, tags: [] }, { merge: true });
         await logAdminAction('team_member_archived', 'system', `Archived team member: ${email}`);
+        notify('Archived.');
       } catch (error) {
         console.error("Error archiving user:", error);
-        alert("Failed to archive user");
+        notifyError('This was not archived. Try again.');
       }
     }
   };
 
   const handleRestore = async (email) => {
-    if (!window.confirm(`Restore profile for ${email}?`)) return;
     try {
       await setDoc(doc(db, 'users', email), { isActive: true, isArchived: false }, { merge: true });
       await logAdminAction('team_member_restored', 'system', `Restored team member: ${email}`);
+      notify('Restored. Give them their tags again.');
     } catch (error) {
       console.error("Error restoring user:", error);
-      alert("Failed to restore user");
+      notifyError('This was not restored. Try again.');
     }
   };
 
   const handleAcceptRequest = async (req) => {
-    if (!window.confirm(`Accept request for ${req.name} (${req.email})?`)) return;
+    if (!await confirmAction({ title: `Let ${req.name} in?`, text: `A verification email goes to ${req.email}.`, action: 'Accept', isDanger: false })) return;
     try {
       const payload = {
         requestId: req.id,
@@ -199,24 +215,23 @@ const TeamMembersTab = ({ user }) => {
       const res = await apiPost('/api/admin/requests/approve', payload);
       if (!res.ok) throw new Error(res.data?.error || "Failed to accept request");
       
-      alert("Request accepted. A verification email has been sent to the user.");
+      notify(`Accepted. A verification email is on its way to ${req.email}.`);
     } catch (err) {
       console.error("Error accepting request:", err);
-      alert("Failed to accept request.");
+      notifyError(`The request was not accepted. ${err.message || ''}`);
     }
   };
 
-  const handleRejectRequest = async (reqId) => {
-    if (!window.confirm("Reject and delete this request?")) return;
+  const handleRejectRequest = async (req) => {
+    if (!await confirmAction({ title: `Turn down ${req.name}?`, text: 'Their request leaves this list.', action: 'Turn down' })) return;
     try {
-      await updateDoc(doc(db, 'join_requests', reqId), { status: 'rejected' });
+      await updateDoc(doc(db, 'join_requests', req.id), { status: 'rejected' });
+      notify('Request turned down.');
     } catch (err) {
       console.error("Error rejecting request:", err);
-      alert("Failed to reject request.");
+      notifyError('This did not work. Try again.');
     }
   };
-
-
 
   const handleTagToggle = (tagId) => {
     setFormData(prev => {
@@ -242,306 +257,128 @@ const TeamMembersTab = ({ user }) => {
     }));
   };
 
-  // Check roles from adminApi
-  const getRoleBadges = (email) => {
-    const adminRec = admins.find(a => a.email === email);
-    if (!adminRec) return null;
-    return (
-      <>
-        {adminRec.isRoot && <span className="role-badge root">Root</span>}
-      </>
-    );
+  // Admins without a profile are listed too, so they can be given one. So are
+  // unverified people; archived ones only appear in the archive.
+  const everyone = [...users, ...admins
+    .filter(admin => !users.some(u => u.email === admin.email))
+    .map(admin => ({ email: admin.email, name: '', isOrphanedAdmin: true, tags: [] }))]
+    .sort((a, b) => (a.name || a.email || '').localeCompare(b.name || b.email || ''));
+  const knownTags = (usr) => (usr.tags || []).map(id => tags.find(t => t.id === id)).filter(Boolean);
+  const isInGroup = (usr) => {
+    if (selectedTagFilter === 'archived') return usr.isArchived;
+    if (usr.isArchived) return false;
+    if (selectedTagFilter === 'untagged') return knownTags(usr).length === 0;
+    return selectedTagFilter === 'all' || (usr.tags || []).includes(selectedTagFilter);
   };
+  const shown = everyone.filter(usr => isInGroup(usr) && `${usr.name} ${usr.email}`.toLowerCase().includes(search.trim().toLowerCase()));
 
-  if (subTab === 'tags') {
-    return (
-      <div style={{ marginTop: '-1rem' }}>
-        <div style={{ marginBottom: '1.5rem', display: 'flex', gap: '1rem' }}>
-          <button className={`admin-btn ${subTab === 'members' ? 'primary' : 'secondary'}`} onClick={() => setSubTab('members')}>Back to Members</button>
-        </div>
-        <TagsTab />
-      </div>
-    );
-  }
-
-  if (subTab === 'fields') {
-    return (
-      <div style={{ marginTop: '-1rem' }}>
-        <div style={{ marginBottom: '1.5rem', display: 'flex', gap: '1rem' }}>
-          <button className={`admin-btn ${subTab === 'members' ? 'primary' : 'secondary'}`} onClick={() => setSubTab('members')}>Back to Members</button>
-        </div>
-        <CustomFieldsTab />
-      </div>
-    );
-  }
+  const renderMember = (usr) => (
+    <Row
+      key={usr.email}
+      picture={usr.image || <User size={20} aria-hidden="true" />}
+      shape="round"
+      title={usr.name || usr.email}
+      tag={admins.find(a => a.email === usr.email)?.isRoot ? 'Root' : usr.status === 'approved_unverified' && !usr.isArchived ? 'Email not verified' : null}
+      detail={usr.isOrphanedAdmin ? 'Admin without a profile. Open to make one.' : usr.name && usr.email}
+      aside={knownTags(usr).length > 0 && <span className="ad-tags">{knownTags(usr).map(t => <em key={t.id} className="ad-tag">{t.name}</em>)}</span>}
+      onOpen={usr.isArchived ? undefined : () => handleStartEdit(usr)}
+    >
+      {usr.isArchived ? (
+        <>
+          <button type="button" className="ad-btn is-small" onClick={() => handleRestore(usr.email)}>Restore</button>
+          <button type="button" className="ad-icon-btn is-danger" onClick={() => handleDelete(usr.email)} aria-label={`Delete ${usr.name || usr.email} for good`}><Trash2 size={18} aria-hidden="true" /></button>
+        </>
+      ) : (
+        <button type="button" className="ad-icon-btn is-danger" onClick={() => handleDelete(usr.email)} aria-label={`Archive ${usr.name || usr.email}`} title="Archive"><Archive size={18} aria-hidden="true" /></button>
+      )}
+    </Row>
+  );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-      <div style={{ display: 'flex', gap: '1rem' }}>
-        <button className={`admin-btn ${subTab === 'tags' ? 'primary' : 'secondary'}`} onClick={() => setSubTab('tags')}>Manage Tags & Permissions</button>
-        <button className={`admin-btn ${subTab === 'fields' ? 'primary' : 'secondary'}`} onClick={() => setSubTab('fields')}>Manage Dynamic Fields</button>
-      </div>
-      
-      <div className="admin-grid">
-        <div className="admin-left-column">
-        {editingEmail ? (
-          <div className="admin-glass-panel form-panel">
-            <h2>{editingEmail === '__new__' ? 'Create Team Member' : `Edit Member: ${editingEmail}`}</h2>
-            <form onSubmit={handleSave} className="admin-form">
-              <div className="form-group">
-                <label>Email</label>
-                <input
-                  type="email"
-                  value={formData.email}
-                  onChange={(e) => setFormData({...formData, email: e.target.value})}
-                  required
-                  disabled={editingEmail !== '__new__'}
-                  style={editingEmail !== '__new__' ? { opacity: 0.6, cursor: 'not-allowed' } : {}}
-                />
-              </div>
+    <>
+      <TabHead title="Team" text="Everyone with a profile here. Their tags decide what they can change.">
+        {subTab === 'members' && <button type="button" className="ad-btn is-main" onClick={handleStartAdd}><Plus size={18} aria-hidden="true" />Add person</button>}
+      </TabHead>
 
-              {editingEmail === '__new__' && customFields.length > 0 && (
-                <>
-                  {customFields.map(field => (
-                    <div className="form-group" key={field.id}>
-                      <label>{field.name}</label>
-                      <input
-                        type="text"
-                        value={formData.customFields?.[field.id] || ''}
-                        onChange={(e) => handleCustomFieldChange(field.id, e.target.value)}
-                      />
-                    </div>
-                  ))}
-                </>
-              )}
-
-              {tags.length > 0 ? (
-                <>
-                  <h3 style={{ fontSize: '0.95rem', margin: '20px 0 10px' }}>Tags & Permissions</h3>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                    {tags.map(tag => (
-                      <label key={tag.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(255,255,255,0.05)', padding: '6px 10px', borderRadius: '6px', cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={(formData.tags || []).includes(tag.id)}
-                          onChange={() => handleTagToggle(tag.id)}
-                        />
-                        {tag.name}
-                      </label>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <>
-                  <h3 style={{ fontSize: '0.95rem', margin: '20px 0 10px' }}>Tags & Permissions</h3>
-                  <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>No tags have been created yet. Click "Manage Tags & Permissions" at the top to create tags.</p>
-                </>
-              )}
-
-              <div className="form-actions">
-                <button type="submit" className="admin-btn primary">Save Member</button>
-                <button type="button" onClick={handleCancelEdit} className="admin-btn secondary">Cancel</button>
-              </div>
-            </form>
-          </div>
-        ) : (
-          <>
-            <div className="admin-glass-panel">
-              <h2>Team Members</h2>
-              <p className="panel-desc">Manage your entire team, their tags, and permissions. Assigning Admin/Super Admin tags will automatically sync their backend privileges.</p>
-              <button onClick={handleStartAdd} className="admin-btn primary">Add New Team Member</button>
-            </div>
-
-            <div className="admin-glass-panel list-panel" style={{ marginTop: '24px', border: '1px solid rgba(100, 255, 218, 0.4)' }}>
-              <h2 style={{ color: 'var(--accent)' }}>Pending Join Requests ({joinRequests.length})</h2>
-              
-              {joinRequests.length === 0 ? (
-                <p className="empty-state" style={{ padding: '20px' }}>No pending requests.</p>
-              ) : (
-                <div className="achievements-list" style={{ maxHeight: '40vh' }}>
-                  {joinRequests.map(req => (
-                    <div key={req.id} className="admin-achievement-card admin-user-card" style={{ flexDirection: 'column', alignItems: 'flex-start', margin: 0 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                        <div>
-                          <h3 style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>{req.name}</h3>
-                          <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', marginTop: '4px' }}>{req.email}</div>
-                          {req.customFields && Object.entries(req.customFields).map(([fieldId, value]) => {
-                            const fieldName = customFields.find(f => f.id === fieldId)?.name || fieldId;
-                            return (
-                              <div key={fieldId} style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-                                {fieldName}: {value}
-                              </div>
-                            );
-                          })}
-                        </div>
-                        <div className="card-actions">
-                          <button onClick={() => handleAcceptRequest(req)} className="admin-btn primary small">Accept</button>
-                          <button onClick={() => handleRejectRequest(req.id)} className="admin-btn cancel small">Reject</button>
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </>
-        )}
+      <div className="ad-tabs" role="group" aria-label="Team settings">
+        {SUB_TABS.map(({ key, label }) => (
+          <button key={key} type="button" aria-pressed={subTab === key} onClick={() => setSubTab(key)}>{label}</button>
+        ))}
       </div>
 
-      <div className="admin-right-column">
-        <div className="admin-glass-panel list-panel">
-          <div style={{ width: '100%', marginBottom: '20px', display: 'flex', gap: '15px', alignItems: 'center' }}>
-            <label style={{ color: '#64ffda', fontWeight: 'bold' }}>Filter by Group:</label>
-            <select 
-              value={selectedTagFilter} 
-              onChange={(e) => setSelectedTagFilter(e.target.value)}
-              style={{
-                padding: '8px 12px',
-                borderRadius: '8px',
-                border: '1px solid rgba(100, 255, 218, 0.3)',
-                background: 'rgba(10, 25, 47, 0.8)',
-                color: '#e6f1ff',
-                outline: 'none',
-                minWidth: '200px',
-                cursor: 'pointer'
-              }}
-            >
-              <option value="all">All Members</option>
-              <option value="untagged">Untagged Members</option>
-              <option value="archived">Archived Members</option>
+      {subTab === 'tags' && <TagsTab />}
+      {subTab === 'fields' && <CustomFieldsTab />}
+
+      {subTab === 'members' && joinRequests.length > 0 && (
+        <section className="ad-section">
+          <h2>Asking to join</h2>
+          <ul className="ad-list">
+            {joinRequests.map(req => (
+              <Row
+                key={req.id}
+                picture={<User size={20} aria-hidden="true" />}
+                shape="round"
+                title={req.name}
+                detail={[req.email, ...Object.entries(req.customFields || {}).map(([fieldId, value]) => `${customFields.find(f => f.id === fieldId)?.name || fieldId}: ${value}`)].join(', ')}
+              >
+                <button type="button" className="ad-btn is-small is-main" onClick={() => handleAcceptRequest(req)}>Accept</button>
+                <button type="button" className="ad-btn is-small" onClick={() => handleRejectRequest(req)}>Turn down</button>
+              </Row>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {subTab === 'members' && (
+        <section className="ad-section">
+          <div className="ad-filters">
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or email" aria-label="Search people" />
+            <select value={selectedTagFilter} onChange={(e) => setSelectedTagFilter(e.target.value)} aria-label="Show">
+              <option value="all">Everyone</option>
               {tags.filter(t => t.isGroup !== false).map(t => (
                 <option key={t.id} value={t.id}>{t.name}</option>
               ))}
+              <option value="untagged">No tags</option>
+              <option value="archived">Archive</option>
             </select>
           </div>
-          <div className="achievements-list">
-            {(() => {
-              // Merge users and admins so that existing admins without profiles are visible
-              // We now include ALL users (not just active ones) so unverified and archived members can be managed.
-              const mergedMembers = [...users];
-              admins.forEach(admin => {
-                if (!mergedMembers.find(u => u.email === admin.email)) {
-                  mergedMembers.push({ email: admin.email, name: 'Incomplete Profile', isOrphanedAdmin: true, tags: [] });
-                }
-              });
+          {shown.length > 0
+            ? <ul className="ad-list">{shown.map(renderMember)}</ul>
+            : <p className="ad-empty">{selectedTagFilter === 'archived' && !search ? 'Nobody is archived.' : 'Nobody matches.'}</p>}
+        </section>
+      )}
 
-              if (mergedMembers.length === 0) {
-                return <p className="empty-state">No team members found.</p>;
-              }
-
-              const renderMemberCard = (usr) => (
-                <div key={usr.email} className="admin-achievement-card admin-user-card" style={{ flexDirection: 'column', alignItems: 'flex-start', margin: 0 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                    <div>
-                      <h3 style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                        {usr.image && <img src={usr.image} style={{ width: '24px', height: '24px', borderRadius: '50%', objectFit: 'cover' }} alt="" />}
-                        {usr.name || 'Unnamed'} 
-                        {usr.isArchived && <span className="role-badge" style={{ background: '#ff4d4f44', color: '#ff4d4f' }}>Archived</span>}
-                        {usr.status === 'approved_unverified' && !usr.isArchived && <span className="role-badge" style={{ background: '#faad1444', color: '#faad14' }}>Unverified</span>}
-                      </h3>
-                      {usr.isOrphanedAdmin && (
-                        <div style={{ fontSize: '0.8rem', color: 'var(--warning, #faad14)', marginTop: '4px' }}>
-                          This admin doesn't have a full profile yet. Click Edit to create one.
-                        </div>
-                      )}
-                      <div style={{ display: 'flex', gap: '6px', marginTop: '6px', flexWrap: 'wrap' }}>
-                        {getRoleBadges(usr.email)}
-                        {(usr.tags || []).map(tid => {
-                          const t = tags.find(x => x.id === tid);
-                          return t ? <span key={tid} className="role-badge" style={{ background: 'rgba(255,255,255,0.1)' }}>{t.name}</span> : null;
-                        })}
-                      </div>
-                    </div>
-                    <div className="card-actions">
-                      {!usr.isArchived && <button onClick={() => handleStartEdit(usr)} className="admin-btn edit small">Edit</button>}
-                      {usr.isArchived ? (
-                        <>
-                          <button onClick={() => handleRestore(usr.email)} className="admin-btn edit small">Restore</button>
-                          <button onClick={() => handleDelete(usr.email)} className="admin-btn delete small" style={{ background: '#ff4d4f', color: '#fff' }}>Permanently Delete</button>
-                        </>
-                      ) : (
-                        <button onClick={() => handleDelete(usr.email)} className="admin-btn delete small">Archive</button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              );
-
-              const groups = [];
-              if (selectedTagFilter !== 'untagged' && selectedTagFilter !== 'archived') {
-                tags.forEach(tag => {
-                  // If filtering by a specific group, skip others
-                  if (selectedTagFilter !== 'all' && tag.id !== selectedTagFilter) return;
-
-                  const membersInTag = mergedMembers.filter(m => (m.tags || []).includes(tag.id) && !m.isArchived);
-                  
-                  // Show the group if it has members OR if it was explicitly selected (even if empty)
-                  if (membersInTag.length > 0 || selectedTagFilter === tag.id) {
-                    groups.push({ tag, members: membersInTag });
-                  }
-                });
-              }
-
-              // Only show untagged members in "All" view or "untagged" view
-              // A member is untagged if they have no tags, or all their tags are deleted
-              const validTagIds = new Set(tags.map(t => t.id));
-              const untaggedMembers = (selectedTagFilter === 'all' || selectedTagFilter === 'untagged')
-                ? mergedMembers.filter(m => {
-                    const validUserTags = (m.tags || []).filter(tid => validTagIds.has(tid));
-                    return validUserTags.length === 0 && !m.isArchived;
-                  }) 
-                : [];
-
-              const archivedMembers = (selectedTagFilter === 'all' || selectedTagFilter === 'archived')
-                ? mergedMembers.filter(m => m.isArchived)
-                : [];
-
-              return (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '30px' }}>
-                  {groups.map(group => (
-                    <div key={group.tag.id}>
-                      <h3 style={{ color: 'var(--accent)', fontSize: '1.1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '8px', marginBottom: '12px' }}>
-                        {group.tag.name}
-                      </h3>
-                      {group.members.length > 0 ? (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                          {group.members.map(usr => renderMemberCard(usr))}
-                        </div>
-                      ) : (
-                        <p className="empty-state">No members in this group.</p>
-                      )}
-                    </div>
-                  ))}
-                  
-                  {untaggedMembers.length > 0 && (
-                    <div key="untagged">
-                      <h3 style={{ color: 'var(--text-secondary)', fontSize: '1.1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '8px', marginBottom: '12px' }}>
-                        Untagged Members
-                      </h3>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        {untaggedMembers.map(usr => renderMemberCard(usr))}
-                      </div>
-                    </div>
-                  )}
-
-                  {archivedMembers.length > 0 && (
-                    <div key="archived">
-                      <h3 style={{ color: '#ff4d4f', fontSize: '1.1rem', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '8px', marginBottom: '12px' }}>
-                        Archived Members
-                      </h3>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                        {archivedMembers.map(usr => renderMemberCard(usr))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      </div>
-      </div>
-    </div>
+      {editingEmail && (
+        <EditorPanel
+          title={editingEmail === '__new__' ? 'Add person' : users.find(u => u.email === editingEmail)?.name || 'Edit person'}
+          value={formData}
+          onSave={handleSave}
+          onClose={() => setEditingEmail(null)}
+        >
+          <Field
+            label="Email"
+            type="email"
+            value={formData.email}
+            onChange={(email) => setFormData({ ...formData, email })}
+            required
+            disabled={editingEmail !== '__new__'}
+            hint={editingEmail === '__new__' ? 'They sign in with this Google account.' : 'People change their own email, from their profile.'}
+          />
+          {editingEmail === '__new__' && customFields.map(field => (
+            <Field key={field.id} label={field.name} value={formData.customFields?.[field.id] || ''} onChange={(value) => handleCustomFieldChange(field.id, value)} />
+          ))}
+          {tags.length > 0 ? (
+            <Chips
+              label="Tags"
+              options={tags}
+              chosen={formData.tags || []}
+              onToggle={handleTagToggle}
+              hint={describeAccess(permissionsFromTags(expandTagIds(formData.tags, tags), tags))}
+            />
+          ) : <p className="ad-hint">There are no tags yet. Make them in Tags and access.</p>}
+        </EditorPanel>
+      )}
+    </>
   );
 };
 

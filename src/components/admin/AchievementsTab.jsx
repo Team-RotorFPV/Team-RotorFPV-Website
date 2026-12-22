@@ -1,17 +1,26 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, query, orderBy, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
+import { Plus, Trophy } from 'lucide-react';
 import { db } from '../../firebase';
-import { uploadFile, deleteCloudinaryImage, logAdminAction } from '../../lib/adminApi';
+import { deleteCloudinaryImage, logAdminAction } from '../../lib/adminApi';
+import { cloudinaryWidth } from '../../lib/cloudinary';
+import { getResult } from '../../lib/results';
+import EditorPanel from './ui/EditorPanel';
+import Field from './ui/Field';
+import FileField from './ui/FileField';
+import Row from './ui/Row';
+import TabHead from './ui/TabHead';
+import { confirmAction, notify, notifyError } from './ui/notify';
+import useUpload from './ui/useUpload';
 
-const EMPTY_FORM = { title: '', year: '', description: '', imageUrl: '', order: 0 };
+const EMPTY_FORM = { title: '', year: '', description: '', result: '', imageUrl: '', order: 0 };
 
 const AchievementsTab = () => {
   const [achievements, setAchievements] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [editingId, setEditingId] = useState(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const [editingId, setEditingId] = useState(null); // an id, 'new', or null
   const [formData, setFormData] = useState(EMPTY_FORM);
-  const fileInputRef = useRef(null);
+  const [uploading, upload] = useUpload();
 
   useEffect(() => {
     const q = query(collection(db, 'achievements'), orderBy('order', 'desc'));
@@ -25,224 +34,134 @@ const AchievementsTab = () => {
     return () => unsub();
   }, []);
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-  };
+  const change = (name) => (value) => setFormData(prev => ({ ...prev, [name]: value }));
 
-  const handleImageUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    if (!formData.title) {
-      alert("Please enter the achievement title before uploading the image.");
-      e.target.value = '';
-      return;
-    }
-
-    setIsUploading(true);
-    try {
-      const folder = `achievements/${formData.title.trim().replace(/\s+/g, '-')}`;
-      const { ok, data: uploadedImage } = await uploadFile(file, folder);
-      if (ok && uploadedImage.secure_url) {
-        setFormData(prev => ({ ...prev, imageUrl: uploadedImage.secure_url }));
-      } else {
-        alert(uploadedImage.error || "Upload failed. Please try again.");
-      }
-    } catch (error) {
-      console.error("Upload error:", error);
-      alert("Error uploading image.");
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = ''; // Reset input to allow re-selecting same file
-      }
-    }
-  };
-
-  const resetForm = () => {
-    setFormData(EMPTY_FORM);
-    setEditingId(null);
+  const handleAdd = () => {
+    // The newest achievement goes first.
+    const highest = Math.max(-1, ...achievements.map(a => Number(a.order) || 0));
+    setFormData({ ...EMPTY_FORM, year: String(new Date().getFullYear()), order: highest + 1 });
+    setEditingId('new');
   };
 
   const handleEdit = (item) => {
-    setEditingId(item.id);
     setFormData({
       title: item.title || '',
       year: item.year || '',
       description: item.description || '',
+      result: item.result || '',
       imageUrl: item.images?.[0] || '',
       order: item.order || 0
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setEditingId(item.id);
+  };
+
+  const handleImageUpload = async ([file]) => {
+    const data = await upload(file, `achievements/${formData.title.trim().replace(/\s+/g, '-')}`);
+    if (data) change('imageUrl')(data.secure_url);
   };
 
   const handleDelete = async (item) => {
-    if (window.confirm("Are you sure you want to delete this achievement?")) {
-      try {
-        await deleteDoc(doc(db, 'achievements', item.id));
-        for (const url of item.images || []) {
-          await deleteCloudinaryImage(url);
-        }
-        await logAdminAction('DELETE', 'Achievement', `Deleted achievement: ${item.title}`);
-      } catch (error) {
-        console.error("Delete Error:", error);
-        alert("Failed to delete. You might not have permission.");
+    if (!await confirmAction({ title: `Delete ${item.title}?`, text: 'It disappears from the website, with its photo.', action: 'Delete' })) return;
+    try {
+      await deleteDoc(doc(db, 'achievements', item.id));
+      for (const url of item.images || []) {
+        await deleteCloudinaryImage(url);
       }
+      await logAdminAction('DELETE', 'Achievement', `Deleted achievement: ${item.title}`);
+      notify(`${item.title} deleted.`);
+    } catch (error) {
+      console.error("Delete Error:", error);
+      notifyError('This was not deleted. You might not have permission.');
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-
+  const handleSave = async () => {
     const dataToSave = {
       title: formData.title,
       year: formData.year,
       description: formData.description,
+      result: formData.result.trim(),
       order: Number(formData.order),
       images: formData.imageUrl ? [formData.imageUrl] : []
     };
 
     try {
-      if (editingId) {
-        const oldItem = achievements.find(a => a.id === editingId);
-        if (oldItem && oldItem.images && oldItem.images.length > 0) {
-          const oldUrl = oldItem.images[0];
-          if (oldUrl && oldUrl !== formData.imageUrl) {
-            await deleteCloudinaryImage(oldUrl);
-          }
+      if (editingId === 'new') {
+        await addDoc(collection(db, 'achievements'), dataToSave);
+        await logAdminAction('CREATE', 'Achievement', `Created achievement: ${dataToSave.title}`);
+      } else {
+        const oldUrl = achievements.find(a => a.id === editingId)?.images?.[0];
+        if (oldUrl && oldUrl !== formData.imageUrl) {
+          await deleteCloudinaryImage(oldUrl);
         }
         await updateDoc(doc(db, 'achievements', editingId), dataToSave);
         await logAdminAction('UPDATE', 'Achievement', `Updated achievement: ${dataToSave.title}`);
-      } else {
-        await addDoc(collection(db, 'achievements'), dataToSave);
-        await logAdminAction('CREATE', 'Achievement', `Created achievement: ${dataToSave.title}`);
       }
-      resetForm();
+      notify(`${dataToSave.title} saved.`);
+      return true;
     } catch (error) {
       console.error("Save Error:", error);
-      alert("Failed to save achievement. You might not have permission.");
+      notifyError('This was not saved. You might not have permission.');
+      return false;
     }
   };
 
+  const detected = getResult({ title: formData.title, description: formData.description });
+
   return (
-    <div className="admin-grid">
-      <div className="admin-left-column">
-        <div className="admin-glass-panel form-panel">
-          <h2>{editingId ? 'Edit Achievement' : 'Add New Achievement'}</h2>
-          <form onSubmit={handleSubmit} className="admin-form">
+    <>
+      <TabHead title="Achievements" text="Every result on the Achievements page. The home page shows the latest ones." page="/achievements">
+        <button type="button" className="ad-btn is-main" onClick={handleAdd}><Plus size={18} aria-hidden="true" />Add achievement</button>
+      </TabHead>
 
-            <div className="form-group">
-              <label>Title</label>
-              <input
-                type="text"
-                name="title"
-                value={formData.title}
-                onChange={handleInputChange}
-                required
-                placeholder="e.g. Aerothon 2024"
-              />
-            </div>
+      {loading ? <p className="ad-loading">Loading…</p> : achievements.length === 0 ? (
+        <p className="ad-empty">No achievements yet. Add the first one.</p>
+      ) : (
+        <ul className="ad-list">
+          {achievements.map((item) => (
+            <Row
+              key={item.id}
+              picture={item.images?.[0] ? cloudinaryWidth(item.images[0], 300) : <Trophy size={20} aria-hidden="true" />}
+              title={item.title}
+              tag={item.year}
+              detail={item.description}
+              aside={<span className="result-text">{getResult(item)}</span>}
+              onOpen={() => handleEdit(item)}
+              onDelete={() => handleDelete(item)}
+            />
+          ))}
+        </ul>
+      )}
 
-            <div className="form-row">
-              <div className="form-group">
-                <label>Year</label>
-                <input
-                  type="text"
-                  name="year"
-                  value={formData.year}
-                  onChange={handleInputChange}
-                  required
-                  placeholder="e.g. 2024"
-                />
-              </div>
-              <div className="form-group">
-                <label>Order</label>
-                <input
-                  type="number"
-                  name="order"
-                  value={formData.order}
-                  onChange={handleInputChange}
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label>Image (Optional)</label>
-              <div className="file-upload">
-                <input
-                  type="file"
-                  accept="image/*,.heic,.heif"
-                  ref={fileInputRef}
-                  onChange={handleImageUpload}
-                  disabled={isUploading}
-                />
-                {isUploading && <span className="upload-status">Uploading…</span>}
-              </div>
-              <div className="input-divider">or</div>
-              <input
-                type="text"
-                name="imageUrl"
-                value={formData.imageUrl}
-                onChange={handleInputChange}
-                placeholder="Paste an image URL directly"
-              />
-              {formData.imageUrl && (
-                <div className="image-preview achievement">
-                  <img src={formData.imageUrl} alt="Preview" />
-                </div>
-              )}
-            </div>
-
-            <div className="form-group">
-              <label>Description</label>
-              <textarea
-                name="description"
-                value={formData.description}
-                onChange={handleInputChange}
-                required
-                rows="4"
-                placeholder="Detailed description of the achievement…"
-              ></textarea>
-            </div>
-
-            <div className="form-actions">
-              {editingId && (
-                <button type="button" onClick={resetForm} className="admin-btn cancel">
-                  Cancel
-                </button>
-              )}
-              <button type="submit" className="admin-btn primary">
-                {editingId ? 'Update Achievement' : 'Add Achievement'}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <div className="admin-right-column">
-        <div className="admin-glass-panel list-panel">
-          <h2>Current Achievements</h2>
-          <div className="achievements-list">
-            {achievements.map((item) => (
-              <div key={item.id} className="admin-achievement-card">
-                <div className="card-info">
-                  <h3>{item.title} <span className="year">({item.year})</span></h3>
-                  <span className="order-badge">Order: {item.order}</span>
-                  <p className="card-desc">{item.description}</p>
-                </div>
-                <div className="card-actions">
-                  <button onClick={() => handleEdit(item)} className="admin-btn edit small">Edit</button>
-                  <button onClick={() => handleDelete(item)} className="admin-btn delete small">Delete</button>
-                </div>
-              </div>
-            ))}
-            {!loading && achievements.length === 0 && <p className="empty-state">No achievements yet.</p>}
+      {editingId && (
+        <EditorPanel title={editingId === 'new' ? 'Add achievement' : 'Edit achievement'} value={formData} onSave={handleSave} onClose={() => setEditingId(null)} busy={uploading}>
+          <Field label="Competition or event" value={formData.title} onChange={change('title')} required placeholder="Aerothon 2024" />
+          <div className="ad-pair">
+            <Field label="Year" value={formData.year} onChange={change('year')} required placeholder="2024" />
+            <Field label="Position in the list" type="number" value={formData.order} onChange={change('order')} required hint="Higher numbers come first." />
           </div>
-        </div>
-      </div>
-    </div>
+          <Field label="What happened" as="textarea" rows={4} value={formData.description} onChange={change('description')} required placeholder="Placed 2nd out of 40 teams at…" />
+          <Field
+            label="Result"
+            value={formData.result}
+            onChange={change('result')}
+            placeholder={detected || 'No podium finish found in the text'}
+            hint={detected
+              ? `Shown in large letters. Leave it empty to use "${detected}", which comes from the text above.`
+              : 'Shown in large letters. Leave it empty for something without a placing, such as a workshop.'}
+          />
+          <FileField
+            label="Photo (optional)"
+            value={formData.imageUrl}
+            onFiles={handleImageUpload}
+            onLink={change('imageUrl')}
+            onRemove={formData.imageUrl ? () => change('imageUrl')('') : undefined}
+            uploading={uploading}
+            blocked={!formData.title.trim() && 'Fill in the name first'}
+          />
+        </EditorPanel>
+      )}
+    </>
   );
 };
 

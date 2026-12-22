@@ -1,8 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
+import { MailOpen, Mail, Trash2 } from 'lucide-react';
 import { logAdminAction } from '../lib/adminApi';
-import './ContactMessagesAdmin.css';
+import TabHead from './admin/ui/TabHead';
+import { confirmAction, notify, notifyError } from './admin/ui/notify';
+
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'unread', label: 'Unread' },
+  { key: 'read', label: 'Read' },
+];
 
 const ContactMessagesAdmin = () => {
   const [messages, setMessages] = useState([]);
@@ -19,6 +27,9 @@ const ContactMessagesAdmin = () => {
         createdAt: doc.data().createdAt?.toDate() || new Date()
       }));
       setMessages(msgs);
+      setLoading(false);
+    }, (error) => {
+      console.error('Error fetching messages:', error);
       setLoading(false);
     });
 
@@ -38,23 +49,23 @@ const ContactMessagesAdmin = () => {
       );
     } catch (error) {
       console.error('Error updating status:', error);
-      alert('Failed to update status');
+      notifyError('This was not saved. Try again.');
     }
   };
 
   const handleDelete = async (msg) => {
-    if (window.confirm('Are you sure you want to delete this message?')) {
-      try {
-        await deleteDoc(doc(db, 'contact_messages', msg.id));
-        await logAdminAction(
-          'Deleted',
-          'Contact Message',
-          `Deleted message from ${msg.name} (${msg.email})`
-        );
-      } catch (error) {
-        console.error('Error deleting message:', error);
-        alert('Failed to delete message');
-      }
+    if (!await confirmAction({ title: `Delete the message from ${msg.name}?`, text: 'It cannot be brought back.', action: 'Delete' })) return;
+    try {
+      await deleteDoc(doc(db, 'contact_messages', msg.id));
+      await logAdminAction(
+        'Deleted',
+        'Contact Message',
+        `Deleted message from ${msg.name} (${msg.email})`
+      );
+      notify('Message deleted.');
+    } catch (error) {
+      console.error('Error deleting message:', error);
+      notifyError('This was not deleted. Try again.');
     }
   };
 
@@ -69,80 +80,54 @@ const ContactMessagesAdmin = () => {
 
   const unreadCount = messages.filter(m => m.status === 'unread').length;
 
-  if (loading) {
-    return <div className="admin-loading">Loading messages...</div>;
-  }
-
   return (
-    <div className="contact-admin-container fade-in admin-full">
-      <div className="contact-admin-header">
-        <h2>Contact Messages {unreadCount > 0 && <span className="unread-badge">{unreadCount} New</span>}</h2>
-        
-        <div className="contact-admin-controls">
-          <input 
-            type="text" 
-            placeholder="Search messages..." 
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            className="contact-search"
-          />
-          <select 
-            value={filterStatus} 
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="contact-filter"
-          >
-            <option value="all">All Messages</option>
-            <option value="unread">Unread</option>
-            <option value="read">Read</option>
-          </select>
+    <>
+      <TabHead title="Messages" text="What people send from the contact form on the home page." />
+
+      <div className="ad-filters">
+        <input type="search" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Search messages" aria-label="Search messages" />
+        <div className="ad-tabs" role="group" aria-label="Show">
+          {FILTERS.map(({ key, label }) => (
+            <button key={key} type="button" aria-pressed={filterStatus === key} onClick={() => setFilterStatus(key)}>
+              {label}{key === 'unread' && unreadCount > 0 && ` (${unreadCount})`}
+            </button>
+          ))}
         </div>
       </div>
 
-      <div className="messages-list">
-        {filteredMessages.length === 0 ? (
-          <div className="no-messages">No messages found.</div>
-        ) : (
-          filteredMessages.map((msg) => (
-            <div key={msg.id} className={`message-card ${msg.status === 'unread' ? 'unread' : ''}`}>
-              <div className="message-header">
-                <div className="message-sender">
-                  <strong>{msg.name}</strong> 
-                  <a href={`mailto:${msg.email}`}>({msg.email})</a>
+      {loading ? <p className="ad-loading">Loading…</p> : filteredMessages.length === 0 ? (
+        <p className="ad-empty">{messages.length === 0 ? 'No messages yet.' : 'No messages match.'}</p>
+      ) : (
+        <ul className="ad-mail">
+          {filteredMessages.map((msg) => {
+            const isUnread = msg.status === 'unread';
+            return (
+              <li key={msg.id} className="ad-glass" data-unread={isUnread || undefined}>
+                <header>
+                  <h2>{msg.name}</h2>
+                  <em className="ad-tag is-on">{msg.queryType}</em>
+                  <time dateTime={msg.createdAt.toISOString()}>{msg.createdAt.toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                </header>
+                <p className="ad-hint">
+                  <a href={`mailto:${msg.email}`}>{msg.email}</a>
+                  {msg.phone && <>, <a href={`tel:${msg.phone}`}>{msg.phone}</a></>}
+                  {msg.organization && `, from ${msg.organization}`}
+                </p>
+                <p className="ad-mail-text">{msg.message}</p>
+                <div className="ad-buttons">
+                  <a className="ad-btn is-small is-main" href={`mailto:${msg.email}?subject=${encodeURIComponent(`Re: [Team RotorFPV] ${msg.queryType}`)}`}>Reply by email</a>
+                  <button type="button" className="ad-btn is-small" onClick={() => handleMarkAsRead(msg)}>
+                    {isUnread ? <MailOpen size={16} aria-hidden="true" /> : <Mail size={16} aria-hidden="true" />}
+                    {isUnread ? 'Mark as read' : 'Mark as unread'}
+                  </button>
+                  <button type="button" className="ad-icon-btn is-danger" onClick={() => handleDelete(msg)} aria-label={`Delete the message from ${msg.name}`}><Trash2 size={18} aria-hidden="true" /></button>
                 </div>
-                <div className="message-date">
-                  {msg.createdAt.toLocaleString()}
-                </div>
-              </div>
-              
-              <div className="message-meta">
-                {msg.phone && <span className="meta-tag">📞 {msg.phone}</span>}
-                {msg.organization && <span className="meta-tag">🏢 {msg.organization}</span>}
-                <span className="meta-tag query-type">{msg.queryType}</span>
-              </div>
-              
-              <div className="message-body">
-                {msg.message}
-              </div>
-              
-              <div className="message-actions">
-                <button 
-                  className={`btn-action ${msg.status === 'unread' ? 'btn-read' : 'btn-unread'}`}
-                  onClick={() => handleMarkAsRead(msg)}
-                >
-                  {msg.status === 'unread' ? 'Mark as Read' : 'Mark as Unread'}
-                </button>
-                <a href={`mailto:${msg.email}?subject=Re: [Team RotorFPV] ${msg.queryType}`} className="btn-action btn-reply">
-                  Reply via Email
-                </a>
-                <button className="btn-action btn-delete" onClick={() => handleDelete(msg)}>
-                  Delete
-                </button>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-    </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
   );
 };
 

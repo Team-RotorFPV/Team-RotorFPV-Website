@@ -1,20 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowDown } from 'lucide-react';
+import { ORIGINAL_HOME } from '../../lib/homeContent';
 import { gateShape, passDistance } from '../../lib/raceGate';
 import Wins from './Wins';
 import './GateHero.css';
 
-const DIR = '/TRFPV_Assets/home';
-
-// One photo per word, then the trophy. `focus` is the point of the photo to keep
-// on screen. `gate` is where the gate to the next photo stands (0 to 1 across
-// the screen), which way it is turned, and the colour of its light.
+// One photo per word, then the trophy; the photos themselves come from the
+// admin. `gate` is where the gate to the next photo stands (0 to 1 across the
+// screen), which way it is turned, and the colour of its light.
 const SCENES = [
-  { word: 'Build', src: `${DIR}/build.webp`, size: [2200, 1650], focus: [0.45, 0.42], gate: { at: [0.74, 0.42], yaw: 0.5, light: '#38bdf8' } },
-  { word: 'Fly', src: `${DIR}/fly.webp`, size: [2200, 1650], focus: [0.5, 0.4], gate: { at: [0.23, 0.42], yaw: -0.45, roll: 0.08, light: '#4ade80' } },
-  { word: 'Crash', src: `${DIR}/crash.webp`, size: [2200, 1656], focus: [0.55, 0.62], gate: { at: [0.24, 0.36], yaw: -0.4, light: '#f43f5e' } },
-  { word: 'Repeat', src: `${DIR}/repeat.webp`, size: [1920, 1624], focus: [0.5, 0.45], gate: { at: [0.76, 0.34], yaw: 0.4, light: '#fbbf24' } },
-  { src: `${DIR}/wins.webp`, size: [2200, 1634], focus: [0.5, 0.56] },
+  { photo: 'build', word: 'Build', gate: { at: [0.74, 0.42], yaw: 0.5, light: '#38bdf8' } },
+  { photo: 'fly', word: 'Fly', gate: { at: [0.23, 0.42], yaw: -0.45, roll: 0.08, light: '#4ade80' } },
+  { photo: 'crash', word: 'Crash', gate: { at: [0.24, 0.36], yaw: -0.4, light: '#f43f5e' } },
+  { photo: 'repeat', word: 'Repeat', gate: { at: [0.76, 0.34], yaw: 0.4, light: '#fbbf24' } },
+  { photo: 'wins' },
 ];
 const CRASH = 2;
 const LAST = SCENES.length - 1;
@@ -38,12 +37,21 @@ const GLOW_BANDS = Array.from({ length: 12 }, (_, i) => 0.2 + (i / 11) ** 1.6 * 
 
 const path = (points) => `M${points.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join('L')}Z`;
 
-// Size and move a photo so it covers `box`, keeping its focus point in the middle.
-function fit(el, [w, h], [fx, fy], box) {
+// Size and move a photo or clip so it covers `box`, keeping its focus point in
+// the middle. Until it has loaded there is nothing to place.
+function fit(el, [fx, fy], box) {
+  const w = el.naturalWidth || el.videoWidth;
+  const h = el.naturalHeight || el.videoHeight;
+  if (!w) return;
   const s = Math.max(box.w / w, box.h / h);
   const x = clamp(box.x + box.w / 2 - fx * w * s, box.x + box.w - w * s, box.x);
   const y = clamp(box.y + box.h / 2 - fy * h * s, box.y + box.h - h * s, box.y);
   el.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
+}
+
+// A photo or clip set in the admin that no longer loads, such as a dead link.
+function showOriginal({ currentTarget: el }, original) {
+  if (!el.src.endsWith(original)) el.src = original;
 }
 
 /**
@@ -53,11 +61,19 @@ function fit(el, [w, h], [fx, fy], box) {
  * list of wins, so the hero turns into that section without a cut.
  *
  * `p` is the position on the course: photo i fills the screen at p = i.
+ *
+ * `content` is from homeContent(). While `loading`, the photos stay hidden so an
+ * original never flashes up before the photo set in the admin.
  */
-const GateHero = ({ heroRef, children }) => {
+const GateHero = ({ content, loading, heroRef, children }) => {
   const trackRef = useRef(null);
+  const focusRef = useRef([]);
   const [word, setWord] = useState(0);
   const [flying, setFlying] = useState(false);
+
+  useEffect(() => {
+    focusRef.current = SCENES.map((scene) => content.photos[scene.photo].focus);
+  }, [content]);
 
   useEffect(() => {
     const stage = heroRef.current;
@@ -85,6 +101,7 @@ const GateHero = ({ heroRef, children }) => {
       const u = Math.max(0, p - i);
       const scene = SCENES[i];
       const next = SCENES[i + 1];
+      const focus = focusRef.current;
 
       // Leaning with the cursor gives the photos and the gate different depths.
       const sway = (depth) => ({ x: -pointer.x * depth, y: -pointer.y * depth });
@@ -133,8 +150,8 @@ const GateHero = ({ heroRef, children }) => {
         view.x = lerp(at.x, vw / 2, aim) - view.w / 2;
         view.y = lerp(at.y, vh / 2, aim) - view.h / 2;
         const diving = i + 1 === CRASH;
-        if (diving) fit(dive, [1072, 600], [0.5, 0.5], view);
-        fit(photos[i + 1], next.size, next.focus, view);
+        if (diving) fit(dive, [0.5, 0.5], view);
+        fit(photos[i + 1], focus[i + 1], view);
 
         const ring = (bands) => bands.map(path).join('');
         gate.style.setProperty('--light', scene.gate.light);
@@ -167,10 +184,10 @@ const GateHero = ({ heroRef, children }) => {
         const c = { x: lerp(box.x, to.x, settle), y: lerp(box.y, to.y, settle), w: lerp(box.w, to.w, settle), h: lerp(box.h, to.h, settle) };
         const edge = [Math.max(0, c.y), Math.max(0, vw - c.x - c.w), Math.max(0, vh - c.y - c.h), Math.max(0, c.x)];
         layers[i].style.clipPath = `inset(${edge.map((v) => `${v}px`).join(' ')} round ${24 * settle}px)`;
-        fit(photos[i], scene.size, scene.focus, c);
-        fit(ambient, scene.size, scene.focus, to);
+        fit(photos[i], focus[i], c);
+        fit(ambient, focus[i], to);
       } else {
-        fit(photos[i], scene.size, scene.focus, box);
+        fit(photos[i], focus[i], box);
       }
       stage.style.setProperty('--settle', settle.toFixed(4));
       wins.toggleAttribute('data-shown', settle > 0.55);
@@ -222,14 +239,14 @@ const GateHero = ({ heroRef, children }) => {
 
   return (
     <div className="gate-track" ref={trackRef}>
-      <div className="gate-stage" ref={heroRef}>
+      <div className="gate-stage" ref={heroRef} data-loading={loading || undefined}>
         <div className="gate-world" aria-hidden="true">
           {/* The trophy photo's own colours, glowing behind it once it has landed. */}
-          <img className="gate-ambient" src={SCENES[LAST].src} width={SCENES[LAST].size[0]} height={SCENES[LAST].size[1]} alt="" />
-          {SCENES.map((scene, i) => (
-            <div key={scene.src} className="gate-scene">
-              <img src={scene.src} width={scene.size[0]} height={scene.size[1]} alt="" decoding="async" fetchPriority={i === 0 ? 'high' : 'auto'} />
-              {i === CRASH && <video src={`${DIR}/crash-dive.mp4`} width="1072" height="600" muted loop playsInline preload="auto" />}
+          <img className="gate-ambient" src={content.photos.wins.url} alt="" onError={(e) => showOriginal(e, ORIGINAL_HOME.photos.wins.url)} />
+          {SCENES.map(({ photo }, i) => (
+            <div key={photo} className="gate-scene">
+              <img src={content.photos[photo].url} alt="" decoding="async" fetchPriority={i === 0 ? 'high' : 'auto'} onError={(e) => showOriginal(e, ORIGINAL_HOME.photos[photo].url)} />
+              {i === CRASH && <video src={content.crashVideoUrl} muted loop playsInline preload="auto" onError={(e) => showOriginal(e, ORIGINAL_HOME.crashVideoUrl)} />}
             </div>
           ))}
           <svg className="gate-frame">
@@ -243,7 +260,7 @@ const GateHero = ({ heroRef, children }) => {
 
         {children}
 
-        <Wins />
+        <Wins content={content} />
 
         <div className="gate-motto">
           <h1 className="sr-only">Team RotorFPV: Build. Fly. Crash. Repeat.</h1>

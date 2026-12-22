@@ -1,8 +1,14 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { doc, onSnapshot, updateDoc, setDoc, collection, query, orderBy, getDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { logAdminAction, uploadFile, fetchAdmins, syncUserPermissions, permissionsFromTags, apiPost } from '../../lib/adminApi';
+import { logAdminAction, fetchAdmins, syncUserPermissions, permissionsFromTags, apiPost } from '../../lib/adminApi';
 import { expandTagIds, getGrantedTagIds, buildReadableMirrors } from '../../lib/tagGrants';
+import Chips from './ui/Chips';
+import Field from './ui/Field';
+import FileField from './ui/FileField';
+import TabHead from './ui/TabHead';
+import { notify, notifyError } from './ui/notify';
+import useUpload from './ui/useUpload';
 
 const ProfileTab = ({ user }) => {
   const [loading, setLoading] = useState(true);
@@ -11,17 +17,14 @@ const ProfileTab = ({ user }) => {
   const [customFields, setCustomFields] = useState([]);
   const [allTags, setAllTags] = useState([]);
   const [admins, setAdmins] = useState([]);
-  const [isUploading, setIsUploading] = useState(false);
+  const [uploading, upload] = useUpload();
   const [isSaving, setIsSaving] = useState(false);
-  const [toast, setToast] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   
   // Migration State
   const [showMigrate, setShowMigrate] = useState(false);
   const [newEmail, setNewEmail] = useState('');
   const [migrateMsg, setMigrateMsg] = useState('');
-  
-  const fileInputRef = useRef(null);
 
   useEffect(() => {
     if (!user || !user.email) return;
@@ -81,7 +84,7 @@ const ProfileTab = ({ user }) => {
       setLoading(false);
     }, (error) => {
       console.error("Error fetching profile:", error);
-      setErrorMsg("Failed to load profile. Please check your permissions.");
+      setErrorMsg('Your profile could not be loaded. Reload the page, and if it happens again, ask a super admin.');
       setLoading(false);
     });
 
@@ -127,49 +130,35 @@ const ProfileTab = ({ user }) => {
     });
   };
 
-  const handleImageUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
+  const change = (name) => (value) => setFormData(prev => ({ ...prev, [name]: value }));
 
-    setIsUploading(true);
-    try {
-      const folder = `users/${user.email}`;
-      const { ok, data: uploadedImage } = await uploadFile(file, folder);
-      if (ok && uploadedImage.secure_url) {
-        setFormData(prev => ({ ...prev, image: uploadedImage.secure_url }));
-      } else {
-        alert(uploadedImage.error || "Upload failed.");
-      }
-    } catch (error) {
-      console.error("Upload error:", error);
-      alert("Error uploading image.");
-    } finally {
-      setIsUploading(false);
-      if (fileInputRef.current) fileInputRef.current.value = '';
-    }
+  const handleImageUpload = async ([file]) => {
+    const data = await upload(file, `users/${user.email}`);
+    if (data) change('image')(data.secure_url);
   };
 
   const handleMigrateRequest = async () => {
     if (!newEmail.trim()) {
-      setMigrateMsg("Please enter a new email.");
+      setMigrateMsg('Enter the new email first.');
       return;
     }
     if (newEmail.trim().toLowerCase() === user.email.toLowerCase()) {
-      setMigrateMsg("Please enter a different email.");
+      setMigrateMsg('That is the email you have now.');
       return;
     }
-    setMigrateMsg("Sending request...");
+    setMigrateMsg('Sending…');
     try {
       const res = await apiPost('/api/migrate/request', { newEmail: newEmail.trim() });
       if (!res.ok) {
-        setMigrateMsg(res.data?.error || "Failed to send migration request.");
+        setMigrateMsg(res.data?.error || 'The email could not be sent. Try again.');
       } else {
-        setMigrateMsg(`Verification email sent to ${newEmail.trim()}.`);
+        notify(`Open the link we sent to ${newEmail.trim()} to finish.`);
         setNewEmail('');
-        setTimeout(() => setShowMigrate(false), 3000);
+        setMigrateMsg('');
+        setShowMigrate(false);
       }
     } catch {
-      setMigrateMsg("An error occurred.");
+      setMigrateMsg('The email could not be sent. Check your connection and try again.');
     }
   };
 
@@ -199,7 +188,7 @@ const ProfileTab = ({ user }) => {
         // The server refuses self-demotion, so saving these tags would leave
         // the doc saying "not super admin" while the claims still say it is.
         if (!permissionsFromTags(payload.tags, allTags).superAdmin && !admins.find(a => a.email === userEmail)?.isRoot) {
-          alert("You can't remove your own Super Admin access. Ask another Super Admin to do it.");
+          notifyError('You cannot take away your own super admin access. Ask another super admin to do it.');
           return;
         }
       }
@@ -220,12 +209,11 @@ const ProfileTab = ({ user }) => {
         target: userEmail
       });
 
-      setToast('✓ Profile updated successfully.');
-      setTimeout(() => setToast(''), 3000);
+      notify('Profile saved.');
       setProfileData(payload); // reset dirty state immediately
     } catch (error) {
       console.error("Error saving profile:", error);
-      alert(error.message?.startsWith('Saved, but') ? error.message : "Failed to save profile. Make sure you're authorized.");
+      notifyError(error.message?.startsWith('Saved, but') ? error.message : 'Your profile was not saved. Try again.');
     } finally {
       setIsSaving(false);
     }
@@ -243,223 +231,67 @@ const ProfileTab = ({ user }) => {
     return () => window.removeEventListener('beforeunload', handleBeforeUnload);
   }, [isDirty]);
 
-  if (loading) {
-    return (
-      <div className="admin-glass-panel form-panel">
-        <h2 style={{ marginBottom: '20px' }}>My Profile</h2>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'rgba(255,255,255,0.1)' }} className="skeleton" />
-          <div style={{ width: '100%', height: '40px', background: 'rgba(255,255,255,0.1)', borderRadius: '8px' }} className="skeleton" />
-          <div style={{ width: '100%', height: '40px', background: 'rgba(255,255,255,0.1)', borderRadius: '8px' }} className="skeleton" />
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <p className="ad-loading">Loading…</p>;
+  if (errorMsg) return <p className="ad-empty">{errorMsg}</p>;
 
-  if (errorMsg) {
-    return (
-      <div className="admin-glass-panel form-panel">
-        <h2 style={{ marginBottom: '20px' }}>Access Error</h2>
-        <p style={{ color: '#ff4d4f' }}>{errorMsg}</p>
-        <p style={{ marginTop: '10px' }}>If you just signed in, you may need to reload the page or contact a Super Admin.</p>
-      </div>
-    );
-  }
+  const myTags = (profileData?.tags || []).map(id => allTags.find(t => t.id === id)?.name || id);
 
   return (
-    <div className="admin-grid">
-      <div className="admin-left-column">
-        <div className="admin-glass-panel form-panel">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-            <h2>My Profile</h2>
-            {toast && <span style={{ color: '#64ffda', fontSize: '0.9rem' }}>{toast}</span>}
-          </div>
-          
-          <form onSubmit={handleSave} className="admin-form">
-            <div className="form-group" style={{ position: 'relative' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <label>Email (Read-only)</label>
-                {!showMigrate && (
-                  <button type="button" onClick={() => setShowMigrate(true)} className="admin-btn secondary" style={{ padding: '4px 10px', fontSize: '0.8rem' }}>
-                    Migrate Account
-                  </button>
-                )}
-              </div>
-              <input
-                type="email"
-                value={user.email}
-                disabled
-                style={{ opacity: 0.7, cursor: 'not-allowed', marginTop: '5px' }}
-              />
-              {showMigrate && (
-                <div style={{ marginTop: '10px', padding: '15px', background: 'rgba(100, 255, 218, 0.05)', border: '1px solid rgba(100, 255, 218, 0.2)', borderRadius: '8px' }}>
-                  <label style={{ fontSize: '0.85rem', marginBottom: '5px' }}>New Email Address</label>
-                  <div style={{ display: 'flex', gap: '10px' }}>
-                    <input
-                      type="email"
-                      value={newEmail}
-                      onChange={(e) => setNewEmail(e.target.value)}
-                      placeholder="Enter new email..."
-                      style={{ flex: 1 }}
-                    />
-                    <button type="button" onClick={handleMigrateRequest} className="admin-btn primary">Verify</button>
-                    <button type="button" onClick={() => { setShowMigrate(false); setMigrateMsg(''); }} className="admin-btn secondary">Cancel</button>
-                  </div>
-                  {migrateMsg && <p style={{ color: '#64ffda', fontSize: '0.8rem', marginTop: '8px' }}>{migrateMsg}</p>}
+    <>
+      <TabHead title="My profile" text="Your name, photo and links are what the Board page shows if you are on the board." />
+
+      <form onSubmit={handleSave} className="ad-form ad-glass ad-profile">
+        <div className="ad-form">
+          <FileField
+            label="Photo"
+            value={formData.image}
+            onFiles={handleImageUpload}
+            onLink={change('image')}
+            onRemove={formData.image ? () => change('image')('') : undefined}
+            uploading={uploading}
+          />
+          {user.isSuperAdmin ? (
+            <Chips label="Your tags" options={allTags} chosen={formData.tags || []} onToggle={handleTagToggle} />
+          ) : (
+            <div className="ad-field">
+              <span className="ad-label">Your tags</span>
+              {myTags.length > 0 && <div className="ad-tags">{myTags.map(name => <em key={name} className="ad-tag">{name}</em>)}</div>}
+              <p className="ad-hint">{myTags.length > 0 ? 'A super admin gives these.' : 'None yet. A super admin gives these.'}</p>
+            </div>
+          )}
+        </div>
+
+        <div className="ad-form">
+          <Field label="Name" value={formData.name || ''} onChange={change('name')} required autoComplete="name" />
+          <Field label="Room number" value={formData.roomNumber || ''} onChange={change('roomNumber')} placeholder="A-102" />
+          <Field label="Job or what you do now" value={formData.jobTitle || ''} onChange={change('jobTitle')} placeholder="Software engineer at Google" />
+          <Field label="LinkedIn" type="url" value={formData.linkedin || ''} onChange={change('linkedin')} placeholder="https://linkedin.com/in/…" />
+          <Field label="GitHub" type="url" value={formData.github || ''} onChange={change('github')} placeholder="https://github.com/…" />
+          {customFields.map(field => (
+            <Field key={field.id} label={field.name} value={formData.customFields?.[field.id] || ''} onChange={(value) => handleCustomFieldChange(field.id, value)} />
+          ))}
+
+          <div className="ad-field">
+            <Field label="Email" type="email" value={user.email} onChange={() => {}} disabled />
+            {!showMigrate ? (
+              <div className="ad-file-links"><button type="button" onClick={() => setShowMigrate(true)}>Move to another email</button></div>
+            ) : (
+              <div className="ad-migrate">
+                <Field label="New email" type="email" value={newEmail} onChange={setNewEmail} hint={migrateMsg || 'We send a link there. Your account moves when you open it.'} />
+                <div className="ad-buttons">
+                  <button type="button" onClick={handleMigrateRequest} className="ad-btn is-small">Send the link</button>
+                  <button type="button" onClick={() => { setShowMigrate(false); setMigrateMsg(''); }} className="ad-btn is-small">Cancel</button>
                 </div>
-              )}
-            </div>
-            
-            <div className="form-group">
-              <label>Name</label>
-              <input
-                type="text"
-                value={formData.name || ''}
-                onChange={(e) => setFormData({...formData, name: e.target.value})}
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Room Number</label>
-              <input
-                type="text"
-                value={formData.roomNumber || ''}
-                onChange={(e) => setFormData({...formData, roomNumber: e.target.value})}
-                placeholder="e.g. A-102"
-              />
-            </div>
-
-            <div className="form-group">
-              <label>Job Title / Current Status</label>
-              <input
-                type="text"
-                value={formData.jobTitle || ''}
-                onChange={(e) => setFormData({...formData, jobTitle: e.target.value})}
-                placeholder="e.g. Software Engineer at Google"
-              />
-            </div>
-
-            <div className="form-row" style={{ display: 'flex', gap: '10px' }}>
-              <div className="form-group" style={{ flex: 1 }}>
-                <label>LinkedIn URL</label>
-                <input
-                  type="url"
-                  value={formData.linkedin || ''}
-                  onChange={(e) => setFormData({...formData, linkedin: e.target.value})}
-                  placeholder="https://linkedin.com/in/..."
-                />
               </div>
-              <div className="form-group" style={{ flex: 1 }}>
-                <label>GitHub URL</label>
-                <input
-                  type="url"
-                  value={formData.github || ''}
-                  onChange={(e) => setFormData({...formData, github: e.target.value})}
-                  placeholder="https://github.com/..."
-                />
-              </div>
-            </div>
-
-            <div className="form-group">
-              <label>Profile Image</label>
-              <div className="file-upload">
-                <input
-                  type="file"
-                  accept="image/*,.heic,.heif"
-                  ref={fileInputRef}
-                  onChange={handleImageUpload}
-                  disabled={isUploading}
-                />
-                {isUploading && <span className="upload-status">Uploading…</span>}
-              </div>
-              <div className="input-divider">or</div>
-              <input
-                type="url"
-                value={formData.image || ''}
-                onChange={(e) => setFormData({...formData, image: e.target.value})}
-                placeholder="Paste an image URL directly"
-              />
-              {formData.image && (
-                <div className="image-preview achievement" style={{ marginTop: '10px' }}>
-                  <img src={formData.image} alt="Profile Preview" style={{ width: '80px', height: '80px', borderRadius: '50%', objectFit: 'cover' }} />
-                </div>
-              )}
-            </div>
-
-            {customFields.length > 0 && (
-              <>
-                {customFields.map(field => (
-                  <div className="form-group" key={field.id}>
-                    <label>{field.name}</label>
-                    <input
-                      type="text"
-                      value={formData.customFields?.[field.id] || ''}
-                      onChange={(e) => handleCustomFieldChange(field.id, e.target.value)}
-                    />
-                  </div>
-                ))}
-              </>
             )}
+          </div>
 
-            <div className="form-actions" style={{ marginTop: '30px' }}>
-              <button 
-                type="submit" 
-                className="admin-btn primary" 
-                disabled={!isDirty || isSaving || isUploading}
-                style={{ opacity: (!isDirty || isSaving || isUploading) ? 0.5 : 1 }}
-              >
-                {isSaving ? 'Saving...' : 'Save Profile'}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <div className="admin-right-column">
-        <div className="admin-glass-panel">
-          <h2>Your Permissions</h2>
-          <p className="panel-desc">These are managed by the Super Admin.</p>
-          
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '20px' }}>
-            <div className="form-group">
-              <label>Tags</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '5px' }}>
-                {user.isSuperAdmin ? (
-                  allTags.length > 0 ? (
-                    allTags.map(tag => (
-                      <label key={tag.id} style={{ display: 'flex', alignItems: 'center', gap: '6px', background: 'rgba(255,255,255,0.05)', padding: '6px 10px', borderRadius: '6px', cursor: 'pointer', fontSize: '0.9rem' }}>
-                        <input
-                          type="checkbox"
-                          checked={(formData.tags || []).includes(tag.id)}
-                          onChange={() => handleTagToggle(tag.id)}
-                        />
-                        {tag.name}
-                      </label>
-                    ))
-                  ) : (
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>No tags have been created yet.</span>
-                  )
-                ) : (
-                  profileData?.tags && profileData.tags.length > 0 ? (
-                    profileData.tags.map(tid => {
-                      const tagObj = allTags.find(t => t.id === tid);
-                      return (
-                        <span key={tid} className="role-badge" style={{ background: 'rgba(255,255,255,0.1)' }}>
-                          {tagObj ? tagObj.name : tid}
-                        </span>
-                      );
-                    })
-                  ) : (
-                    <span style={{ fontSize: '0.8rem', color: 'var(--text-secondary)' }}>No tags assigned.</span>
-                  )
-                )}
-              </div>
-            </div>
+          <div className="ad-buttons">
+            <button type="submit" className="ad-btn is-main" disabled={!isDirty || isSaving || uploading}>{isSaving ? 'Saving…' : isDirty ? 'Save profile' : 'Saved'}</button>
           </div>
         </div>
-      </div>
-    </div>
+      </form>
+    </>
   );
 };
 

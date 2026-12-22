@@ -1,9 +1,19 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { collection, onSnapshot, query, orderBy, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { uploadFile, deleteCloudinaryImage, logAdminAction, syncUserPermissions, fetchAdmins } from '../../lib/adminApi';
+import { deleteCloudinaryImage, logAdminAction, syncUserPermissions, fetchAdmins } from '../../lib/adminApi';
 import { getGrantedTagIds, buildReadableMirrors } from '../../lib/tagGrants';
 import { getDocs, getDoc } from 'firebase/firestore';
+import { Plus, User } from 'lucide-react';
+import { cloudinaryWidth } from '../../lib/cloudinary';
+import EditorPanel from './ui/EditorPanel';
+import Field from './ui/Field';
+import FileField from './ui/FileField';
+import Row from './ui/Row';
+import Switch from './ui/Switch';
+import TabHead from './ui/TabHead';
+import { confirmAction, notify, notifyError } from './ui/notify';
+import useUpload from './ui/useUpload';
 
 const formatBoardYear = (year) => {
   if (typeof year === 'string' && year.length === 4 && !isNaN(parseInt(year))) {
@@ -20,19 +30,25 @@ const EMPTY_MEMBER_FORM = {
   isActive: true
 };
 
+const CATEGORIES = [
+  { key: 'leaders', name: 'Leaders' },
+  { key: 'technical', name: 'Technical' },
+  { key: 'essential', name: 'Essential' },
+];
+
 const TeamTab = () => {
   const [teamYears, setTeamYears] = useState([]);
   const [teamYearsData, setTeamYearsData] = useState([]);
   const [teamMembers, setTeamMembers] = useState([]);
   const [selectedTeamYear, setSelectedTeamYear] = useState('');
-  const [newTeamYear, setNewTeamYear] = useState('');
-  const [editingTeamMemberId, setEditingTeamMemberId] = useState(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const [newTeamYear, setNewTeamYear] = useState(null); // text while adding a year, or null
+  const [editingTeamMemberId, setEditingTeamMemberId] = useState(null); // an id, 'new', or null
+  const [isBusy, setIsBusy] = useState(false); // changing the current board, which takes a while
+  const [uploading, upload] = useUpload();
   const [usersList, setUsersList] = useState([]);
   const [tagsList, setTagsList] = useState([]);
   const [adminsList, setAdminsList] = useState([]);
   const [teamMemberFormData, setTeamMemberFormData] = useState(EMPTY_MEMBER_FORM);
-  const seniorCoreFileInputRef = useRef(null);
 
   const refreshAdmins = async () => {
     try {
@@ -103,21 +119,19 @@ const TeamTab = () => {
     };
   }, []);
 
-  const handleAddYear = async (e) => {
-    e.preventDefault();
+  const handleAddYear = async () => {
     const year = newTeamYear.trim();
-    if (!year) return;
     // Year becomes the Firestore document ID, so enforce a strict 4-digit
     // format (e.g. "2025") — rejects free-text that would create junk doc IDs.
     if (!/^\d{4}$/.test(year)) {
-      alert('Enter a valid 4-digit year, e.g. 2025.');
-      return;
+      notifyError('Enter the year the board starts, such as 2026.');
+      return false;
     }
     try {
       const existingYearDoc = await getDoc(doc(db, 'team_years', year));
       if (existingYearDoc.exists()) {
-        alert(`${year} already exists.`);
-        return;
+        notifyError(`The ${formatBoardYear(year)} board already exists.`);
+        return false;
       }
       await setDoc(doc(db, 'team_years', year), {
         year,
@@ -144,16 +158,19 @@ const TeamTab = () => {
         }
       }
       
-      setNewTeamYear('');
       setSelectedTeamYear(year);
+      notify(`${formatBoardYear(year)} board added.`);
+      return true;
     } catch (error) {
       console.error("Add Year Error:", error);
-      alert("Failed to add year. " + error.message);
+      notifyError(`The board was not added. ${error.message}`);
+      return false;
     }
   };
 
   const handleDeleteYear = async (year) => {
-    if (window.confirm(`Permanently delete ${year}, including all its board-member records? User profiles will be kept.`)) {
+    if (await confirmAction({ title: `Delete the ${formatBoardYear(year)} board?`, text: 'Everyone on it leaves the Board page, and the tags they got from it are removed. Their profiles stay. This cannot be undone.', action: 'Delete the board' })) {
+      setIsBusy(true);
       try {
         // Use fresh data so deletion cannot leave behind records that the
         // realtime listeners have not received yet.
@@ -221,28 +238,27 @@ const TeamTab = () => {
           }
         }
         
+        notify(`${formatBoardYear(year)} board deleted.`);
       } catch (error) {
         console.error("Delete Year Error:", error);
-        alert("Failed to delete year.");
+        notifyError('The board was not deleted completely. Check the list, then try again.');
+      } finally {
+        setIsBusy(false);
       }
     }
   };
 
-  const handleTeamMemberInputChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setTeamMemberFormData(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value
-    }));
-  };
+  const change = (name) => (value) => setTeamMemberFormData(prev => ({ ...prev, [name]: value }));
 
-  const resetTeamMemberForm = () => {
-    setTeamMemberFormData(EMPTY_MEMBER_FORM);
-    setEditingTeamMemberId(null);
+  const handleTeamMemberAdd = () => {
+    const orders = teamMembers.filter(m => m.year === selectedTeamYear).map(m => Number(m.order) || 0);
+    setTeamMemberFormData({ ...EMPTY_MEMBER_FORM, order: Math.max(-1, ...orders) + 1 });
+    setUserSearchQuery('');
+    setEditingTeamMemberId('new');
   };
 
   const handleTeamMemberEdit = (item) => {
-    setEditingTeamMemberId(item.id);
+    setUserSearchQuery('');
     setTeamMemberFormData({
       userId: item.userId || '',
       role: item.role || '',
@@ -250,11 +266,13 @@ const TeamTab = () => {
       order: item.order || 0,
       isActive: item.isActive !== false // default to true if undefined
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setEditingTeamMemberId(item.id);
   };
 
   const handleTeamMemberDelete = async (member) => {
-    if (window.confirm("Are you sure you want to delete this team member?")) {
+    const name = usersList.find(u => u.id === member.userId)?.name || member.name || 'this person';
+    const isOnCurrentBoard = teamYearsData.find(y => y.year === member.year)?.isCurrent;
+    if (await confirmAction({ title: `Take ${name} off this board?`, text: isOnCurrentBoard ? 'They also lose the Board tag and the admin access that comes with it. Their profile stays.' : 'Their profile stays.', action: 'Take off the board' })) {
       try {
         await deleteDoc(doc(db, 'team_members', member.id));
         await logAdminAction('DELETE', 'TeamMember', `Deleted team member record: ${member.id}`);
@@ -267,7 +285,10 @@ const TeamTab = () => {
             const userData = userDocSnap.data();
             const boardTag = tagsList.find(t => t.name === 'Board');
             if (boardTag && userData.tags?.includes(boardTag.id)) {
-              const newTags = userData.tags.filter(t => t !== boardTag.id);
+              // The Board tag brought the Admin and Super Admin tags with it. Left
+              // behind, they would keep this person a super admin.
+              const boardTagIds = [boardTag.id, ...getGrantedTagIds(boardTag, tagsList)];
+              const newTags = userData.tags.filter(t => !boardTagIds.includes(t));
               await updateDoc(doc(db, 'users', member.userId), { tags: newTags, tagNames: buildReadableMirrors(newTags, tagsList).tagNames });
               if (userData.email) {
                 await syncUserPermissions(userData.email, newTags, tagsList, adminsList);
@@ -276,9 +297,10 @@ const TeamTab = () => {
             }
           }
         }
+        notify(`${name} is off the board.`);
       } catch (error) {
         console.error("Delete Error:", error);
-        alert("Failed to delete team member.");
+        notifyError('This did not finish. Check the list and their tags, then try again.');
       }
     }
   };
@@ -313,8 +335,9 @@ const TeamTab = () => {
   };
 
   const handleMakeCurrent = async (yearStr, skipConfirm = false, deletedYear = null) => {
-    if (!skipConfirm && !window.confirm(`Make ${yearStr} the Current Board? The outgoing board will automatically receive the Ex-Board tag and lose Super Admin permissions.`)) return;
-    
+    if (!skipConfirm && !await confirmAction({ title: `Make ${formatBoardYear(yearStr)} the current board?`, text: 'Its members become super admins. The board before it gets the Ex-Board tag and loses that access.', action: 'Make it current' })) return;
+
+    setIsBusy(true);
     try {
       // Read fresh data instead of relying on snapshot state. In particular,
       // a just-created year is not guaranteed to be present in React state yet.
@@ -489,25 +512,27 @@ const TeamTab = () => {
       }
 
       await refreshAdmins();
-      if (!skipConfirm) alert(`${yearStr} is now the Current Board! Tag transitions and permissions applied.`);
+      if (!skipConfirm) notify(`${formatBoardYear(yearStr)} is now the current board.`);
       return true;
 
     } catch (e) {
       console.error("Error transitioning board:", e);
-      if (!skipConfirm) alert("Failed to make current board. Check console.");
+      if (!skipConfirm) notifyError('The current board was not changed. Try again.');
       return false;
+    } finally {
+      setIsBusy(false);
     }
   };
 
-  const handleTeamMemberSubmit = async (e) => {
-    e.preventDefault();
-    if (!selectedTeamYear) {
-      alert("Please select a year first.");
-      return;
-    }
+  const handleSyncBoardTags = async () => {
+    if (await handleMakeCurrent(selectedTeamYear, true)) notify('Tags and access match this board again.');
+    else notifyError('The tags were not updated. Try again.');
+  };
+
+  const handleTeamMemberSave = async () => {
     if (!teamMemberFormData.userId) {
-      alert("Please select a User.");
-      return;
+      notifyError('Choose a person first.');
+      return false;
     }
 
     // Validation: Enforce Unique(userId + year)
@@ -515,8 +540,8 @@ const TeamTab = () => {
       m => m.year === selectedTeamYear && m.userId === teamMemberFormData.userId && m.id !== editingTeamMemberId
     );
     if (isDuplicate) {
-      alert("This user is already on the board for this year!");
-      return;
+      notifyError('They are already on this board.');
+      return false;
     }
 
     const dataToSave = {
@@ -530,13 +555,13 @@ const TeamTab = () => {
     };
 
     try {
-      if (editingTeamMemberId) {
-        await updateDoc(doc(db, 'team_members', editingTeamMemberId), dataToSave);
-        await logAdminAction('UPDATE', 'TeamMember', `Updated team member record for ${dataToSave.userId}`);
-      } else {
+      if (editingTeamMemberId === 'new') {
         dataToSave.createdAt = serverTimestamp();
         await addDoc(collection(db, 'team_members'), dataToSave);
         await logAdminAction('CREATE', 'TeamMember', `Added team member record for ${dataToSave.userId}`);
+      } else {
+        await updateDoc(doc(db, 'team_members', editingTeamMemberId), dataToSave);
+        await logAdminAction('UPDATE', 'TeamMember', `Updated team member record for ${dataToSave.userId}`);
       }
 
       await syncPublicBoardProfile(dataToSave.userId, dataToSave.role);
@@ -572,58 +597,44 @@ const TeamTab = () => {
         }
       }
 
-      resetTeamMemberForm();
+      notify('Saved.');
+      return true;
     } catch (error) {
       console.error("Save Error:", error);
-      alert("Failed to save team member.");
+      notifyError('This did not finish. Check the list and their tags, then try again.');
+      return false;
     }
   };
 
-  const handleSeniorCoreUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file || !selectedTeamYear) return;
-
-    setIsUploading(true);
+  const handleSeniorCoreUpload = async ([file]) => {
+    const data = await upload(file, 'board/senior-core');
+    if (!data) return;
     try {
-      const { ok, data: uploadedImage } = await uploadFile(file, "board/senior-core");
-      if (ok && uploadedImage.secure_url) {
-        const yearDoc = teamYearsData.find(y => y.year === selectedTeamYear);
-        if (yearDoc && yearDoc.seniorCorePhoto) {
-          await deleteCloudinaryImage(yearDoc.seniorCorePhoto);
-        }
-        await setDoc(doc(db, 'team_years', selectedTeamYear), {
-          seniorCorePhoto: uploadedImage.secure_url,
-          updatedAt: serverTimestamp()
-        }, { merge: true });
-        alert("Senior Core Photo uploaded successfully!");
-      } else {
-        alert(uploadedImage.error || "Upload failed.");
-      }
+      const oldPhoto = selectedYearDoc?.seniorCorePhoto;
+      await setDoc(doc(db, 'team_years', selectedTeamYear), {
+        seniorCorePhoto: data.secure_url,
+        updatedAt: serverTimestamp()
+      }, { merge: true });
+      await deleteCloudinaryImage(oldPhoto);
+      notify('Senior core photo saved.');
     } catch (error) {
-      console.error("Upload error:", error);
-      alert("Error uploading image.");
-    } finally {
-      setIsUploading(false);
-      if (seniorCoreFileInputRef.current) seniorCoreFileInputRef.current.value = '';
+      console.error("Save Error:", error);
+      notifyError('The photo was not saved. You might not have permission.');
     }
   };
 
   const handleDeleteSeniorCore = async () => {
-    if (!selectedTeamYear) return;
-    const yearDoc = teamYearsData.find(y => y.year === selectedTeamYear);
-    if (!yearDoc || !yearDoc.seniorCorePhoto) return;
-
-    if (window.confirm("Are you sure you want to delete the Senior Core photo for this year?")) {
-      try {
-        await deleteCloudinaryImage(yearDoc.seniorCorePhoto);
-        await updateDoc(doc(db, 'team_years', selectedTeamYear), {
-          seniorCorePhoto: null
-        });
-        alert("Senior Core Photo deleted.");
-      } catch (error) {
-        console.error("Delete Error:", error);
-        alert("Failed to delete photo.");
-      }
+    if (!await confirmAction({ title: 'Remove the senior core photo?', text: `It disappears from the ${formatBoardYear(selectedTeamYear)} board.`, action: 'Remove' })) return;
+    try {
+      const oldPhoto = selectedYearDoc.seniorCorePhoto;
+      await updateDoc(doc(db, 'team_years', selectedTeamYear), {
+        seniorCorePhoto: null
+      });
+      await deleteCloudinaryImage(oldPhoto);
+      notify('Senior core photo removed.');
+    } catch (error) {
+      console.error("Delete Error:", error);
+      notifyError('The photo was not removed. You might not have permission.');
     }
   };
 
@@ -636,251 +647,145 @@ const TeamTab = () => {
     return (u.name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q) || u.id?.toLowerCase().includes(q));
   });
 
-  return (
-    <div className="admin-grid">
-      <div className="admin-left-column">
-        <div className="admin-glass-panel form-panel">
-          <h2>Manage Years</h2>
-          <form onSubmit={handleAddYear} className="admin-form inline-form">
-            <input
-              type="text"
-              value={newTeamYear}
-              onChange={(e) => setNewTeamYear(e.target.value)}
-              placeholder="e.g. 2026 or 2026-2027"
-              required
-            />
-            <button type="submit" className="admin-btn primary small">Add Year</button>
-          </form>
-          <div className="year-pills">
-            {teamYears.map(year => {
-              const yearObj = teamYearsData.find(y => y.year === year);
-              const isCurrent = yearObj?.isCurrent;
-              return (
-                <div key={year} style={{ display: 'flex', flexDirection: 'column', gap: '5px', marginBottom: '10px' }}>
-                  <div className={`year-pill ${selectedTeamYear === year ? 'active' : ''}`} style={{ flex: 1, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span onClick={() => { setSelectedTeamYear(year); resetTeamMemberForm(); }} style={{ flex: 1, cursor: 'pointer' }}>
-                      {formatBoardYear(year)}
-                      {isCurrent && <span style={{ marginLeft: '10px', fontSize: '0.8em', background: '#faad14', color: '#000', padding: '2px 6px', borderRadius: '4px' }}>⭐ Current</span>}
-                    </span>
-                    <button onClick={() => handleDeleteYear(year)} className="delete-year-btn">×</button>
-                  </div>
-                  {/* Keep Make Current button for manual fixes, but hide it if it's current */}
-                  {!isCurrent && (
-                    <button onClick={() => handleMakeCurrent(year)} className="admin-btn secondary small" style={{ fontSize: '0.7rem', padding: '2px 6px', opacity: 0.7, alignSelf: 'flex-start' }}>Force Make Current</button>
-                  )}
-                  {isCurrent && (
-                    <button onClick={() => handleMakeCurrent(year, true)} className="admin-btn secondary small" style={{ fontSize: '0.7rem', padding: '2px 6px', opacity: 0.7, alignSelf: 'flex-start' }}>Sync Board Tags</button>
-                  )}
-                </div>
-              );
-            })}
-            {teamYears.length === 0 && <span className="empty-text">No years created yet.</span>}
-          </div>
-        </div>
+  const chosenUser = usersList.find(u => u.id === teamMemberFormData.userId);
+  const yearMembers = teamMembers.filter(m => m.year === selectedTeamYear);
 
-        {selectedTeamYear && (
-          <>
-            <div className="admin-glass-panel form-panel">
-              <h2>Senior Core Photo ({formatBoardYear(selectedTeamYear)})</h2>
-              {selectedYearDoc?.seniorCorePhoto ? (
-                <div className="image-preview achievement">
-                  <img src={selectedYearDoc.seniorCorePhoto} alt="Senior Core" />
-                  <div className="stack-sm">
-                    <button type="button" onClick={handleDeleteSeniorCore} className="admin-btn delete small">Delete Photo</button>
-                  </div>
+  return (
+    <>
+      <TabHead title="Board" text="Who is on the Board page. People on the current board are super admins here." page="/board">
+        {selectedTeamYear && <button type="button" className="ad-btn is-main" onClick={handleTeamMemberAdd}><Plus size={18} aria-hidden="true" />Add person</button>}
+      </TabHead>
+
+      <div className="ad-tabs" role="group" aria-label="Board year">
+        {teamYears.map(year => (
+          <button key={year} type="button" aria-pressed={selectedTeamYear === year} onClick={() => setSelectedTeamYear(year)}>
+            {formatBoardYear(year)}
+            {teamYearsData.find(y => y.year === year)?.isCurrent && <em className="ad-tag is-on">Current</em>}
+          </button>
+        ))}
+        <button type="button" onClick={() => setNewTeamYear('')}><Plus size={16} aria-hidden="true" />Add year</button>
+      </div>
+
+      {!selectedTeamYear && <p className="ad-empty">No boards yet. Add the first year.</p>}
+
+      {selectedTeamYear && yearMembers.length === 0 && <p className="ad-empty">Nobody is on the {formatBoardYear(selectedTeamYear)} board yet.</p>}
+
+      {CATEGORIES.map(({ key, name }) => {
+        const members = yearMembers.filter(m => m.category === key);
+        return members.length > 0 && (
+          <section key={key} className="ad-section">
+            <h2>{name}</h2>
+            <ul className="ad-list is-columns">
+              {members.map(member => {
+                // Resolve user details
+                const resolvedUser = usersList.find(u => u.id === member.userId) || { name: member.name || 'Unknown person', image: member.image };
+                return (
+                  <Row
+                    key={member.id}
+                    picture={resolvedUser.image ? cloudinaryWidth(resolvedUser.image, 200) : <User size={20} aria-hidden="true" />}
+                    shape="round"
+                    title={resolvedUser.name}
+                    tag={!member.isActive && 'Hidden'}
+                    detail={member.role}
+                    isHidden={!member.isActive}
+                    onOpen={() => handleTeamMemberEdit(member)}
+                    onDelete={() => handleTeamMemberDelete(member)}
+                  />
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+
+      {selectedTeamYear && (
+        <section className="ad-section">
+          <h2>The {formatBoardYear(selectedTeamYear)} board</h2>
+          <div className="ad-year">
+            <FileField
+              label="Senior core photo"
+              hint="The group photo at the end of this board."
+              value={selectedYearDoc?.seniorCorePhoto}
+              onFiles={handleSeniorCoreUpload}
+              onRemove={selectedYearDoc?.seniorCorePhoto ? handleDeleteSeniorCore : undefined}
+              uploading={uploading}
+            />
+            <div className="ad-actions">
+              {selectedYearDoc?.isCurrent ? (
+                <div>
+                  <p><strong>Tags look wrong?</strong>Gives everyone on this board the Board tag and access again, and takes it from people who left.</p>
+                  <button type="button" className="ad-btn" onClick={handleSyncBoardTags} disabled={isBusy}>{isBusy ? 'Working…' : 'Fix the tags'}</button>
                 </div>
               ) : (
-                <p className="empty-text">No Senior Core photo uploaded for this year.</p>
+                <div>
+                  <p><strong>Make this the current board</strong>Its members become super admins, and the board before it becomes ex-board.</p>
+                  <button type="button" className="ad-btn" onClick={() => handleMakeCurrent(selectedTeamYear)} disabled={isBusy}>{isBusy ? 'Working…' : 'Make it current'}</button>
+                </div>
               )}
-              <div className="form-group stack-md">
-                <label>Upload New Photo</label>
-                <div className="file-upload">
-                  <input
-                    type="file"
-                    accept="image/*,.heic,.heif"
-                    ref={seniorCoreFileInputRef}
-                    onChange={handleSeniorCoreUpload}
-                    disabled={isUploading}
-                  />
-                  {isUploading && <span className="upload-status">Uploading…</span>}
-                </div>
+              <div>
+                <p><strong>Delete this board</strong>Removes the year and everyone on it. Their profiles stay.</p>
+                <button type="button" className="ad-btn is-danger" onClick={() => handleDeleteYear(selectedTeamYear)} disabled={isBusy}>Delete</button>
               </div>
             </div>
+          </div>
+        </section>
+      )}
 
-            <div className="admin-glass-panel form-panel">
-              <h2>{editingTeamMemberId ? `Edit Member (${formatBoardYear(selectedTeamYear)})` : `Add Member (${formatBoardYear(selectedTeamYear)})`}</h2>
-              <form onSubmit={handleTeamMemberSubmit} className="admin-form">
-                <div className="form-row">
-                  <div className="form-group" style={{ position: 'relative' }}>
-                    <label>Select User</label>
-                    
-                    {teamMemberFormData.userId ? (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', background: 'rgba(255,255,255,0.05)', padding: '10px', borderRadius: '8px' }}>
-                        {(() => {
-                          const u = usersList.find(x => x.id === teamMemberFormData.userId);
-                          if (!u) return <span>User not found ({teamMemberFormData.userId})</span>;
-                          return (
-                            <>
-                              {u.image && <img src={u.image} alt="" style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />}
-                              <div style={{ flex: 1 }}>
-                                <div style={{ fontWeight: 'bold' }}>{u.name || u.id}</div>
-                                <div style={{ fontSize: '0.8rem', color: '#888' }}>{u.email || u.id}</div>
-                              </div>
-                              <button type="button" onClick={() => setTeamMemberFormData({...teamMemberFormData, userId: ''})} className="admin-btn secondary small">Change</button>
-                            </>
-                          );
-                        })()}
-                      </div>
-                    ) : (
-                      <>
-                        <input 
-                          type="text" 
-                          placeholder="Search users by name or email..." 
-                          value={userSearchQuery}
-                          onChange={(e) => setUserSearchQuery(e.target.value)}
-                          style={{ marginBottom: '10px' }}
-                        />
-                        <div style={{ maxHeight: '200px', overflowY: 'auto', background: 'rgba(0,0,0,0.2)', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)' }}>
-                          {filteredUsers.map(u => (
-                            <div 
-                              key={u.id}
-                              onClick={() => setTeamMemberFormData({...teamMemberFormData, userId: u.id})}
-                              style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', borderBottom: '1px solid rgba(255,255,255,0.05)' }}
-                              className="user-select-row"
-                            >
-                              {u.image ? (
-                                <img src={u.image} alt="" style={{ width: '28px', height: '28px', borderRadius: '50%', objectFit: 'cover' }} />
-                              ) : (
-                                <div style={{ width: '28px', height: '28px', borderRadius: '50%', background: '#444' }} />
-                              )}
-                              <div>
-                                <div style={{ fontWeight: 'bold', fontSize: '0.9rem' }}>{u.name || u.id}</div>
-                                <div style={{ fontSize: '0.75rem', color: '#888' }}>{u.email || u.id}</div>
-                              </div>
-                            </div>
-                          ))}
-                          {filteredUsers.length === 0 && <div style={{ padding: '10px', color: '#888', fontSize: '0.85rem' }}>No users found.</div>}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                  <div className="form-group">
-                    <label>Category</label>
-                    <select
-                      name="category"
-                      value={teamMemberFormData.category}
-                      onChange={handleTeamMemberInputChange}
-                      required
-                    >
-                      <option value="leaders">Leaders</option>
-                      <option value="technical">Technical</option>
-                      <option value="essential">Essential</option>
-                    </select>
-                  </div>
-                </div>
+      {newTeamYear !== null && (
+        <EditorPanel title="Add year" value={newTeamYear} onSave={handleAddYear} onClose={() => setNewTeamYear(null)} saveLabel="Add year">
+          <Field
+            label="Year the board starts"
+            value={newTeamYear}
+            onChange={setNewTeamYear}
+            inputMode="numeric"
+            required
+            placeholder="2026"
+            hint={/^\d{4}$/.test(newTeamYear.trim())
+              ? `Shown as ${formatBoardYear(newTeamYear.trim())}.${teamYears.every(year => Number(newTeamYear) > Number(year)) ? ' It is the newest, so it becomes the current board: the board before it loses super admin access.' : ''}`
+              : 'Four digits. 2026 is shown as 2026-2027.'}
+          />
+        </EditorPanel>
+      )}
 
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>Role</label>
-                    <input
-                      type="text"
-                      name="role"
-                      value={teamMemberFormData.role}
-                      onChange={handleTeamMemberInputChange}
-                      required
-                      placeholder="e.g. CAPTAIN"
-                    />
-                  </div>
-                  <div className="form-group">
-                    <label>Order</label>
-                    <input
-                      type="number"
-                      name="order"
-                      value={teamMemberFormData.order}
-                      onChange={handleTeamMemberInputChange}
-                      required
-                    />
-                  </div>
-                </div>
-
-
-
-                <div className="form-group checkbox-group">
-                  <label>
-                    <input
-                      type="checkbox"
-                      name="isActive"
-                      checked={teamMemberFormData.isActive}
-                      onChange={handleTeamMemberInputChange}
-                    />
-                    Active (visible on website)
-                  </label>
-                </div>
-
-                <div className="form-actions">
-                  {editingTeamMemberId && (
-                    <button type="button" onClick={resetTeamMemberForm} className="admin-btn cancel">
-                      Cancel
-                    </button>
-                  )}
-                  <button type="submit" className="admin-btn primary">
-                    {editingTeamMemberId ? 'Update Member' : 'Add Member'}
-                  </button>
-                </div>
-              </form>
+      {editingTeamMemberId && (
+        <EditorPanel title={editingTeamMemberId === 'new' ? 'Add person' : 'Edit person'} value={teamMemberFormData} onSave={handleTeamMemberSave} onClose={() => setEditingTeamMemberId(null)}>
+          {teamMemberFormData.userId ? (
+            <div className="ad-field">
+              <span className="ad-label">Person</span>
+              <ul className="ad-list">
+                <Row
+                  picture={chosenUser?.image || <User size={20} aria-hidden="true" />}
+                  shape="round"
+                  title={chosenUser?.name || teamMemberFormData.userId}
+                  detail={chosenUser ? chosenUser.email || chosenUser.id : 'No profile with this email'}
+                >
+                  <button type="button" className="ad-btn is-small" onClick={() => change('userId')('')}>Change</button>
+                </Row>
+              </ul>
+              <p className="ad-hint">Their photo, name and links come from their profile.</p>
             </div>
-          </>
-        )}
-      </div>
-
-      <div className="admin-right-column">
-        <div className="admin-glass-panel list-panel">
-          <h2>Members in {selectedTeamYear ? formatBoardYear(selectedTeamYear) : '...'}</h2>
-          {['leaders', 'technical', 'essential'].map(category => {
-            const categoryMembers = teamMembers.filter(m => m.year === selectedTeamYear && m.category === category);
-            if (categoryMembers.length === 0) return null;
-
-            return (
-              <div key={category} className="team-category-section">
-                <h3 className="category-title">{category.charAt(0).toUpperCase() + category.slice(1)}</h3>
-                <div className="achievements-list">
-                  {categoryMembers.map(member => {
-                    // Resolve user details
-                    const resolvedUser = usersList.find(u => u.id === member.userId) || { name: member.name || 'Unknown User' };
-
-                    return (
-                      <div key={member.id} className={`admin-achievement-card ${!member.isActive ? 'inactive-member' : ''}`}>
-                        <div className="card-info" style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
-                          {resolvedUser.image ? (
-                            <img src={resolvedUser.image} alt="" style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
-                          ) : (
-                            <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: 'rgba(255,255,255,0.1)' }} />
-                          )}
-                          <div>
-                            <h3>{resolvedUser.name} <span className={`status-badge ${member.isActive ? 'active' : 'inactive'}`}>{member.isActive ? 'Active' : 'Inactive'}</span></h3>
-                            <span className="order-badge">Role: {member.role} | Order: {member.order}</span>
-                          </div>
-                        </div>
-                        <div className="card-actions">
-                          <button onClick={() => handleTeamMemberEdit(member)} className="admin-btn edit small">Edit</button>
-                          <button onClick={() => handleTeamMemberDelete(member)} className="admin-btn delete small">Delete</button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-          {selectedTeamYear && teamMembers.filter(m => m.year === selectedTeamYear).length === 0 && (
-            <p className="empty-state">No members found for this year.</p>
+          ) : (
+            <div className="ad-field">
+              <Field label="Person" type="search" value={userSearchQuery} onChange={setUserSearchQuery} placeholder="Search by name or email" />
+              <ul className="ad-list is-scrolling">
+                {filteredUsers.map(u => (
+                  <Row key={u.id} picture={u.image || <User size={20} aria-hidden="true" />} shape="round" title={u.name || u.id} detail={u.email || u.id} openLabel="Choose" onOpen={() => change('userId')(u.id)} />
+                ))}
+              </ul>
+              {filteredUsers.length === 0 && <p className="ad-hint">Nobody matches. People need a profile first; add them in Team.</p>}
+            </div>
           )}
-          {!selectedTeamYear && (
-            <p className="empty-state">Select a year to view members.</p>
-          )}
-        </div>
-      </div>
-    </div>
+          <Field label="Role" value={teamMemberFormData.role} onChange={change('role')} required placeholder="Captain" />
+          <div className="ad-pair">
+            <Field label="Group" as="select" value={teamMemberFormData.category} onChange={change('category')}>
+              {CATEGORIES.map(({ key, name }) => <option key={key} value={key}>{name}</option>)}
+            </Field>
+            <Field label="Position in the group" type="number" value={teamMemberFormData.order} onChange={change('order')} required hint="Lower numbers come first." />
+          </div>
+          <Switch label="Show on the website" checked={teamMemberFormData.isActive} onChange={change('isActive')} />
+        </EditorPanel>
+      )}
+    </>
   );
 };
 

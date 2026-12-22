@@ -1,235 +1,231 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { doc, setDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
-import { uploadFile, deleteCloudinaryImage, logAdminAction } from '../../lib/adminApi';
+import { deleteCloudinaryImage, logAdminAction } from '../../lib/adminApi';
+import { cropAt, homeContent, ORIGINAL_HOME } from '../../lib/homeContent';
+import EditorPanel from './ui/EditorPanel';
+import Field from './ui/Field';
+import FileField from './ui/FileField';
+import FocusPicker from './ui/FocusPicker';
+import TabHead from './ui/TabHead';
+import { notify, notifyError } from './ui/notify';
+import useUpload from './ui/useUpload';
+import './HomeSettingsTab.css';
 
-const EMPTY_SETTINGS = {
-  backgroundVideoUrl: '',
-  backgroundVideoPublicId: '',
-  updatedAt: null,
-  updatedBy: ''
+const MAX_VIDEO_MB = 20;
+const PHOTO_HINT = 'A sideways photo at least 2000 pixels wide looks best, since it fills the whole screen.';
+
+// The shapes a photo is cropped to, for the previews in FocusPicker.
+const FLIGHT_SHAPES = [{ name: 'Wide screen', ratio: 2 }, { name: 'Through a gate', ratio: 0.8 }];
+const ABOUT_SHAPES = [{ name: 'Beside the text', ratio: 4 / 3 }];
+
+// Everything that can be edited. A part has a photo, a video, or lines of text,
+// or several of these. Each is saved under the name lib/homeContent.js reads.
+const PARTS = {
+  build: { name: 'Build photo', photo: 'build', photoHint: PHOTO_HINT },
+  fly: { name: 'Fly photo', photo: 'fly', photoHint: PHOTO_HINT },
+  crash: { name: 'Crash photo', photo: 'crash', photoHint: PHOTO_HINT },
+  repeat: { name: 'Repeat photo', photo: 'repeat', photoHint: PHOTO_HINT },
+  wins: {
+    name: 'Our wins',
+    photo: 'wins',
+    photoHint: PHOTO_HINT,
+    texts: [{ key: 'winsTitle', label: 'Result on the photo' }, { key: 'winsDetail', label: 'Competition on the photo' }],
+  },
+  crashVideo: { name: 'Crash clip', video: 'crashVideoUrl', videoHint: `Plays through the gate just before the Crash photo. Sound is off. Up to ${MAX_VIDEO_MB} MB, and shorter is better.` },
+  background: {
+    name: 'Background video',
+    video: 'backgroundVideoUrl',
+    videoHint: `Plays behind everything below the flight. On phones it also replaces the short clip at the top. Sound is off. Keep it under 10 MB so the page opens fast; ${MAX_VIDEO_MB} MB is the most it can be.`,
+  },
+  about: { name: 'About us', photo: 'about', photoHint: 'Shown beside the text on computers.', texts: [{ key: 'aboutUs', label: 'Text', rows: 9, hint: 'Start a new line for a new paragraph. Leave it empty to use the original text.' }] },
+  contact: { name: 'Contact', texts: [{ key: 'contactText', label: 'Text', rows: 3 }, { key: 'contactEmail', label: 'Email', type: 'email' }] },
 };
 
-const isMediaUrl = (value) => {
-  if (typeof value !== 'string') return false;
+// The flight, in order. The light is the one on the gate that leads to the photo.
+const FLIGHT = [
+  { part: 'build', word: 'Build', light: '#e2e8f0' },
+  { part: 'fly', word: 'Fly', light: '#38bdf8' },
+  { part: 'crash', word: 'Crash', light: '#4ade80' },
+  { part: 'repeat', word: 'Repeat', light: '#f43f5e' },
+  { part: 'wins', word: 'Our wins', light: '#fbbf24' },
+];
 
-  const normalized = value.trim().toLowerCase();
-  return normalized.includes('res.cloudinary.com')
-    || normalized.includes('/video/upload/')
-    || normalized.endsWith('.mp4')
-    || normalized.endsWith('.webm')
-    || normalized.endsWith('.mov');
-};
+const HomeSettingsTab = ({ user, onOpenTab }) => {
+  const [settings, setSettings] = useState({});
+  const [editing, setEditing] = useState(null);
+  const [form, setForm] = useState(null);
+  const [uploading, upload] = useUpload();
+  const home = homeContent(settings);
 
-const HomeSettingsTab = ({ user }) => {
-  const [homeSettings, setHomeSettings] = useState(EMPTY_SETTINGS);
-  const [homeVideoUrl, setHomeVideoUrl] = useState('');
-  const [aboutUs, setAboutUs] = useState('');
-  const [isSavingAbout, setIsSavingAbout] = useState(false);
-  const [isUploading, setIsUploading] = useState(false);
-  const homeVideoInputRef = useRef(null);
+  useEffect(() => onSnapshot(
+    doc(db, 'settings', 'home'),
+    (snapshot) => setSettings(snapshot.data() || {}),
+    (error) => console.error('Error fetching home settings:', error),
+  ), []);
 
-  useEffect(() => {
-    const unsub = onSnapshot(doc(db, 'settings', 'home'), (docSnap) => {
-      if (docSnap.exists()) {
-        const data = docSnap.data();
-        setHomeSettings(data);
-        setHomeVideoUrl(typeof data.backgroundVideoUrl === 'string' ? data.backgroundVideoUrl : '');
-        setAboutUs(typeof data.aboutUs === 'string' && !isMediaUrl(data.aboutUs) ? data.aboutUs : '');
-      } else {
-        setHomeSettings(EMPTY_SETTINGS);
-        setHomeVideoUrl('');
-        setAboutUs('');
-      }
-    }, (error) => {
-      console.error("Error fetching home settings:", error);
-    });
-    return () => unsub();
-  }, []);
+  const change = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
-  const handleAboutSubmit = async (e) => {
-    e.preventDefault();
-    if (isMediaUrl(aboutUs)) {
-      alert('Please enter About Us copy, not a video or Cloudinary URL.');
+  const open = (name) => {
+    const part = PARTS[name];
+    const values = {};
+    if (part.photo) {
+      values.photo = settings.photos?.[part.photo]?.url || '';
+      values.focus = home.photos[part.photo].focus;
+    }
+    if (part.video) values.video = settings[part.video] || '';
+    for (const { key } of part.texts || []) values[key] = home[key];
+    setForm(values);
+    setEditing(name);
+  };
+
+  const uploadPhoto = async ([file]) => {
+    const data = await upload(file, 'home');
+    if (data) setForm((prev) => ({ ...prev, photo: data.secure_url, focus: [0.5, 0.5] }));
+  };
+
+  const uploadVideo = async ([file]) => {
+    if (file.size > MAX_VIDEO_MB * 1024 * 1024) {
+      notifyError(`That video is ${Math.round(file.size / 1024 / 1024)} MB. The most is ${MAX_VIDEO_MB} MB, so make it shorter or smaller first.`);
       return;
     }
-
-    setIsSavingAbout(true);
-    try {
-      await setDoc(doc(db, 'settings', 'home'), {
-        aboutUs: aboutUs,
-        updatedAt: serverTimestamp(),
-        updatedBy: user.email
-      }, { merge: true });
-      await logAdminAction('UPDATE', 'HomeSettings', 'Updated About Us text');
-      alert("About Us section updated successfully!");
-    } catch (error) {
-      console.error("Error updating About Us:", error);
-      alert("Failed to update About Us text.");
-    } finally {
-      setIsSavingAbout(false);
-    }
+    const data = await upload(file, 'home');
+    if (data) change('video', data.secure_url);
   };
 
-  const handleHomeVideoUpload = async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    if (file.size > 20 * 1024 * 1024) {
-      alert("File is too large! Maximum size is 20MB. Please compress your video before uploading.");
-      return;
+  const save = async () => {
+    const part = PARTS[editing];
+    const changes = {};
+    const replaced = [];
+    if (part.photo) {
+      const old = settings.photos?.[part.photo]?.url;
+      changes.photos = { [part.photo]: { url: form.photo.trim(), focus: form.focus } };
+      if (old !== form.photo.trim()) replaced.push(old);
     }
+    if (part.video) {
+      changes[part.video] = form.video.trim();
+      if (settings[part.video] !== form.video.trim()) replaced.push(settings[part.video]);
+    }
+    // Text left as it was, or emptied, goes back to following the original.
+    for (const { key } of part.texts || []) changes[key] = form[key].trim() === ORIGINAL_HOME[key] ? '' : form[key].trim();
 
-    setIsUploading(true);
     try {
-      const { ok, data: uploadedMedia } = await uploadFile(file, "home");
-      if (ok && uploadedMedia.secure_url) {
-        setHomeVideoUrl(uploadedMedia.secure_url);
-      } else {
-        alert(uploadedMedia.error || "Upload failed. Please try again.");
-      }
+      await setDoc(doc(db, 'settings', 'home'), { ...changes, updatedAt: serverTimestamp(), updatedBy: user.email }, { merge: true });
     } catch (error) {
-      console.error("Upload error:", error);
-      alert("Failed to upload video.");
-    } finally {
-      setIsUploading(false);
-      if (homeVideoInputRef.current) homeVideoInputRef.current.value = "";
+      console.error('Error saving home settings:', error);
+      notifyError('This was not saved. You might not have permission.');
+      return false;
     }
+    // Only what was uploaded here: a pasted link can belong to another page.
+    for (const url of replaced) if (url?.includes('/home/')) await deleteCloudinaryImage(url);
+    await logAdminAction('UPDATE', 'HomeSettings', `Updated ${part.name}`);
+    notify('Saved. The home page shows it now.');
+    return true;
   };
 
-  const handleHomeVideoSubmit = async (e) => {
-    e.preventDefault();
-    if (!homeVideoUrl) {
-      alert("Please provide a video URL or upload a file.");
-      return;
-    }
-    try {
-      if (homeSettings && homeSettings.backgroundVideoUrl && homeSettings.backgroundVideoUrl !== homeVideoUrl) {
-        await deleteCloudinaryImage(homeSettings.backgroundVideoUrl);
-      }
-
-      await setDoc(doc(db, 'settings', 'home'), {
-        backgroundVideoUrl: homeVideoUrl,
-        updatedAt: serverTimestamp(),
-        updatedBy: user.email
-      }, { merge: true });
-      await logAdminAction('UPDATE', 'HomeSettings', 'Updated Home background video');
-      alert("Home background video updated successfully!");
-    } catch (error) {
-      console.error("Error updating home video:", error);
-      alert("Failed to update background video.");
-    }
-  };
-
-  const handleRevertHomeVideo = async () => {
-    if (!window.confirm("Are you sure you want to remove the custom background video and revert to the default?")) return;
-    try {
-      if (homeSettings && homeSettings.backgroundVideoUrl) {
-        await deleteCloudinaryImage(homeSettings.backgroundVideoUrl);
-      }
-      await setDoc(doc(db, 'settings', 'home'), {
-        backgroundVideoUrl: '',
-        updatedAt: serverTimestamp(),
-        updatedBy: user.email
-      }, { merge: true });
-      setHomeVideoUrl('');
-      if (homeVideoInputRef.current) homeVideoInputRef.current.value = '';
-      await logAdminAction('UPDATE', 'HomeSettings', 'Reverted Home background video to default');
-      alert("Reverted to default background video.");
-    } catch (error) {
-      console.error("Error reverting home video:", error);
-      alert("Failed to revert video.");
-    }
-  };
+  const part = PARTS[editing];
 
   return (
-    <div className="admin-single">
-      <div className="admin-glass-panel form-panel">
-        <h2>Home Page Settings</h2>
+    <>
+      <TabHead title="Home page" text="The page from top to bottom. Click any part to change it." page="/" />
 
-        <div className="settings-section">
-          <h3 className="admin-subhead">Background Video</h3>
-          <p className="field-hint">
-            This video plays in the background of the main home page.
-            Recommended size: &lt; 10MB. Maximum size: 20MB.
-          </p>
-
-          <form onSubmit={handleHomeVideoSubmit} className="admin-form">
-            <div className="form-group">
-              <label>Upload New Video</label>
-              <div className="file-upload">
-                <input
-                  type="file"
-                  accept="video/mp4,video/webm,video/quicktime"
-                  onChange={handleHomeVideoUpload}
-                  ref={homeVideoInputRef}
-                  disabled={isUploading}
-                />
-                {isUploading && <span className="upload-status">Uploading…</span>}
-              </div>
-            </div>
-
-            <div className="input-divider">or</div>
-
-            <div className="form-group">
-              <label>Video URL (Cloudinary)</label>
-              <input
-                type="text"
-                value={homeVideoUrl}
-                onChange={(e) => setHomeVideoUrl(e.target.value)}
-                placeholder="Paste a direct video URL"
-              />
-            </div>
-
-
-
-            <div className="form-actions">
-              <button type="submit" className="admin-btn primary" disabled={isUploading || !homeVideoUrl}>
-                Save Video Setting
+      <section className="ad-section">
+        <h2>The flight</h2>
+        <p>Visitors on a computer fly through these photos as they scroll.</p>
+        <div className="ad-flight">
+          {FLIGHT.map(({ part: name, word, light }) => {
+            const photo = home.photos[name];
+            return (
+              <button key={name} type="button" className="ad-shot" style={{ '--light': light }} onClick={() => open(name)}>
+                <img src={photo.url} alt="" style={cropAt(photo.focus)} />
+                <strong>{word}</strong>
+                <span>{name === 'wins' ? `${home.winsTitle}, ${home.winsDetail}` : 'Change photo'}</span>
               </button>
-              {(homeSettings?.backgroundVideoUrl) && (
-                <button type="button" onClick={handleRevertHomeVideo} className="admin-btn delete" disabled={isUploading}>
-                  Revert to Default
-                </button>
-              )}
-            </div>
-          </form>
+            );
+          })}
+        </div>
+        <p>
+          The results listed beside the last photo come from <button type="button" className="ad-link" onClick={() => onOpenTab('achievements')}>Achievements</button>.
+        </p>
+      </section>
 
-          {homeSettings?.updatedAt && (
-            <p className="field-hint stack-md">
-              Last updated: {homeSettings.updatedAt.toDate ? homeSettings.updatedAt.toDate().toLocaleString() : 'Recently'}
-              {homeSettings.updatedBy && ` by ${homeSettings.updatedBy}`}
-            </p>
+      <section className="ad-section">
+        <h2>Videos</h2>
+        <div className="ad-parts">
+          <button type="button" className="ad-part ad-glass" onClick={() => open('background')}>
+            <video key={home.backgroundVideoUrl} src={home.backgroundVideoUrl} muted loop autoPlay playsInline />
+            <span><strong>Background video</strong>Behind everything below the flight</span>
+          </button>
+          <button type="button" className="ad-part ad-glass" onClick={() => open('crashVideo')}>
+            <video key={home.crashVideoUrl} src={home.crashVideoUrl} muted loop autoPlay playsInline />
+            <span><strong>Crash clip</strong>Plays through the gate before the crash</span>
+          </button>
+        </div>
+      </section>
+
+      <section className="ad-section">
+        <h2>About us and contact</h2>
+        <div className="ad-parts">
+          <button type="button" className="ad-part ad-glass" onClick={() => open('about')}>
+            <img src={home.photos.about.url} alt="" style={cropAt(home.photos.about.focus)} />
+            <span><strong>About us</strong><span className="ad-part-text">{home.aboutUs}</span></span>
+          </button>
+          <button type="button" className="ad-part ad-glass" onClick={() => open('contact')}>
+            <span><strong>Contact</strong><span className="ad-part-text">{home.contactText}</span>{home.contactEmail}</span>
+          </button>
+        </div>
+      </section>
+
+      {settings.updatedAt?.toDate && (
+        <p className="ad-hint">Last changed {settings.updatedAt.toDate().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}{settings.updatedBy && ` by ${settings.updatedBy}`}.</p>
+      )}
+
+      {part && (
+        <EditorPanel title={part.name} value={form} onSave={save} onClose={() => setEditing(null)} busy={uploading}>
+          {part.photo && (
+            <>
+              <FileField
+                label="Photo"
+                hint={part.photoHint}
+                value={form.photo || ORIGINAL_HOME.photos[part.photo].url}
+                onFiles={uploadPhoto}
+                onLink={(url) => change('photo', url)}
+                onRemove={form.photo ? () => setForm((prev) => ({ ...prev, photo: '', focus: ORIGINAL_HOME.photos[part.photo].focus })) : undefined}
+                removeLabel="Go back to the original photo"
+                uploading={uploading}
+              />
+              <FocusPicker src={form.photo || ORIGINAL_HOME.photos[part.photo].url} value={form.focus} onChange={(focus) => change('focus', focus)} shapes={editing === 'about' ? ABOUT_SHAPES : FLIGHT_SHAPES} />
+            </>
           )}
-        </div>
-
-        <div className="settings-section stack-lg">
-          <h3 className="admin-subhead">About Us Section</h3>
-          <p className="field-hint">
-            This paragraph appears in the "About Us" section below the video on the home page.
-            Leave blank to show the default text. Use a blank line to separate paragraphs.
-          </p>
-
-          <form onSubmit={handleAboutSubmit} className="admin-form">
-            <div className="form-group">
-              <label>About Us Text</label>
-              <textarea
-                value={aboutUs}
-                onChange={(e) => setAboutUs(e.target.value)}
-                placeholder="Tell visitors about Team Rotor FPV…"
-                rows={8}
-              />
-            </div>
-
-            <div className="form-actions">
-              <button type="submit" className="admin-btn primary" disabled={isSavingAbout}>
-                {isSavingAbout ? 'Saving…' : 'Save About Us'}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
+          {part.video && (
+            <FileField
+              label="Video"
+              kind="video"
+              hint={part.videoHint}
+              value={form.video || ORIGINAL_HOME[part.video]}
+              onFiles={uploadVideo}
+              onLink={(url) => change('video', url)}
+              onRemove={form.video ? () => change('video', '') : undefined}
+              removeLabel="Go back to the original video"
+              uploading={uploading}
+            />
+          )}
+          {part.texts?.map(({ key, label, hint, rows, type }) => (
+            <Field
+              key={key}
+              label={label}
+              hint={hint}
+              as={rows ? 'textarea' : 'input'}
+              rows={rows}
+              type={type}
+              value={form[key]}
+              onChange={(value) => change(key, value)}
+              placeholder={ORIGINAL_HOME[key]}
+            />
+          ))}
+        </EditorPanel>
+      )}
+    </>
   );
 };
 

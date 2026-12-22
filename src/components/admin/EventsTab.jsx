@@ -1,9 +1,19 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { CalendarDays, Plus, X } from 'lucide-react';
 import { db } from '../../firebase';
 import useEventNow from '../../hooks/useEventNow';
+import { cloudinaryWidth } from '../../lib/cloudinary';
 import { getEventGroups, isExternalEventUrl, validateEventSchedule } from '../../lib/eventSchedule';
-import { deleteCloudinaryImage, logAdminAction, moveCloudinaryImage, uploadFile } from '../../lib/adminApi';
+import { deleteCloudinaryImage, logAdminAction, moveCloudinaryImage } from '../../lib/adminApi';
+import EditorPanel from './ui/EditorPanel';
+import Field from './ui/Field';
+import FileField from './ui/FileField';
+import Row from './ui/Row';
+import Switch from './ui/Switch';
+import TabHead from './ui/TabHead';
+import { confirmAction, notify, notifyError } from './ui/notify';
+import useUpload from './ui/useUpload';
 
 const EMPTY_EVENT_FORM = {
   name: '',
@@ -20,14 +30,18 @@ const EMPTY_EVENT_FORM = {
   isActive: true
 };
 
+const dayFormat = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const formatDates = ({ startDate, endDate, startTime, endTime }) => {
+  const days = [...new Set([startDate, endDate || startDate])].map((day) => new Date(`${day}T00:00:00Z`));
+  return `${days[1] ? dayFormat.formatRange(days[0], days[1]) : dayFormat.format(days[0])}${startTime ? `, ${startTime} to ${endTime}` : ''}`;
+};
+
 const EventsTab = ({ user }) => {
   const [events, setEvents] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [editingEventId, setEditingEventId] = useState(null);
-  const [isUploading, setIsUploading] = useState(false);
+  const [editingEventId, setEditingEventId] = useState(null); // an id, 'new', or null
   const [eventFormData, setEventFormData] = useState(EMPTY_EVENT_FORM);
-  const eventFileInputRef = useRef(null);
-  const galleryFileInputRef = useRef(null);
+  const [uploading, upload] = useUpload();
   const now = useEventNow();
   const groups = getEventGroups(events, now, { includeInactive: true });
 
@@ -42,50 +56,34 @@ const EventsTab = ({ user }) => {
     return () => unsubscribe();
   }, []);
 
-  const handleEventInputChange = (event) => {
-    const { name, value, type, checked } = event.target;
-    setEventFormData((current) => ({ ...current, [name]: type === 'checkbox' ? checked : value }));
-  };
+  const change = (name) => (value) => setEventFormData((current) => ({ ...current, [name]: value }));
 
   const eventFolder = () => `events/${eventFormData.name.trim().replace(/\s+/g, '-')}`;
 
-  const uploadImages = async (files, isGallery) => {
-    if (!eventFormData.name) {
-      alert('Please enter the event name before uploading images.');
-      return;
-    }
+  const uploadCover = async ([file]) => {
+    const data = await upload(file, eventFolder());
+    if (data) change('image')(data.secure_url);
+  };
 
-    setIsUploading(true);
-    try {
-      const folder = isGallery ? `${eventFolder()}/gallery` : eventFolder();
-      const uploadedUrls = [];
-      for (const file of files) {
-        const { ok, data } = await uploadFile(file, folder);
-        if (ok && data.secure_url) uploadedUrls.push(data.secure_url);
-        else alert(data.error || `Failed to upload ${file.name}.`);
-      }
-      if (isGallery) {
-        setEventFormData((current) => ({ ...current, galleryImages: [...current.galleryImages, ...uploadedUrls] }));
-      } else if (uploadedUrls[0]) {
-        setEventFormData((current) => ({ ...current, image: uploadedUrls[0] }));
-      }
-    } catch (error) {
-      console.error('Upload error:', error);
-      alert('Error uploading image.');
-    } finally {
-      setIsUploading(false);
-      if (eventFileInputRef.current) eventFileInputRef.current.value = '';
-      if (galleryFileInputRef.current) galleryFileInputRef.current.value = '';
+  const uploadGallery = async (files) => {
+    for (const file of files) {
+      const data = await upload(file, `${eventFolder()}/gallery`);
+      if (data) setEventFormData((current) => ({ ...current, galleryImages: [...current.galleryImages, data.secure_url] }));
     }
   };
 
-  const resetEventForm = () => {
+  // A photo that was never saved can go at once; the rest go when saving.
+  const removeGalleryImage = (url) => {
+    change('galleryImages')(eventFormData.galleryImages.filter((image) => image !== url));
+    if (!events.find((event) => event.id === editingEventId)?.galleryImages?.includes(url)) deleteCloudinaryImage(url);
+  };
+
+  const handleEventAdd = () => {
     setEventFormData(EMPTY_EVENT_FORM);
-    setEditingEventId(null);
+    setEditingEventId('new');
   };
 
   const handleEventEdit = (event) => {
-    setEditingEventId(event.id);
     setEventFormData({
       name: event.name || '',
       description: event.description || '',
@@ -100,48 +98,38 @@ const EventsTab = ({ user }) => {
       ctaLabel: event.ctaLabel || 'register',
       isActive: event.isActive !== false
     });
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setEditingEventId(event.id);
   };
 
   const handleEventDelete = async (event) => {
-    if (!window.confirm(`Delete ${event.name}? This also removes its Cloudinary images.`)) return;
+    if (!await confirmAction({ title: `Delete ${event.name}?`, text: 'It disappears from the website, with all its photos.', action: 'Delete' })) return;
     try {
       await deleteDoc(doc(db, 'events', event.id));
       await deleteCloudinaryImage(event.image);
       for (const url of event.galleryImages || []) await deleteCloudinaryImage(url);
       await logAdminAction('DELETE', 'Event', `Deleted event: ${event.name}`);
+      notify(`${event.name} deleted.`);
     } catch (error) {
       console.error('Delete error:', error);
-      alert('Failed to delete event.');
+      notifyError('This was not deleted. You might not have permission.');
     }
   };
 
-  const handleRemoveGalleryImage = async (url) => {
-    setEventFormData((current) => ({ ...current, galleryImages: current.galleryImages.filter((image) => image !== url) }));
-    await deleteCloudinaryImage(url);
-  };
-
-  const handleEventSubmit = async (submitEvent) => {
-    submitEvent.preventDefault();
-    if (!eventFormData.name || !eventFormData.image) {
-      alert('Name and cover image are required.');
-      return;
+  const handleEventSave = async () => {
+    if (!eventFormData.image) {
+      notifyError('Add a cover photo first.');
+      return false;
     }
 
-    const data = { ...eventFormData };
-    if (!data.endDate) {
-      if (!window.confirm("Are you sure you don't want to have an end date? It will be a one-day event.")) return;
-      data.endDate = data.startDate;
-    }
-
+    const data = { ...eventFormData, endDate: eventFormData.endDate || eventFormData.startDate };
     const scheduleError = validateEventSchedule(data);
     if (scheduleError) {
-      alert(scheduleError);
-      return;
+      notifyError(scheduleError);
+      return false;
     }
     if (data.ctaUrl && !isExternalEventUrl(data.ctaUrl)) {
-      alert('Event links must begin with http:// or https://.');
-      return;
+      notifyError('The link must begin with http:// or https://.');
+      return false;
     }
 
     const dataToSave = {
@@ -152,7 +140,12 @@ const EventsTab = ({ user }) => {
     };
 
     try {
-      if (editingEventId) {
+      if (editingEventId === 'new') {
+        dataToSave.createdAt = serverTimestamp();
+        dataToSave.createdBy = user.email;
+        await addDoc(collection(db, 'events'), dataToSave);
+        await logAdminAction('CREATE', 'Event', `Created event: ${dataToSave.name}`);
+      } else {
         const oldEvent = events.find((event) => event.id === editingEventId);
         if (oldEvent?.image && oldEvent.image !== dataToSave.image) {
           await deleteCloudinaryImage(oldEvent.image);
@@ -160,83 +153,90 @@ const EventsTab = ({ user }) => {
           dataToSave.image = await moveCloudinaryImage(dataToSave.image, eventFolder());
         }
         await updateDoc(doc(db, 'events', editingEventId), dataToSave);
+        // Photos taken out of the gallery, now that nothing shows them.
+        for (const url of oldEvent?.galleryImages || []) {
+          if (!dataToSave.galleryImages.includes(url)) await deleteCloudinaryImage(url);
+        }
         await logAdminAction('UPDATE', 'Event', `Updated event: ${dataToSave.name}`);
-      } else {
-        dataToSave.createdAt = serverTimestamp();
-        dataToSave.createdBy = user.email;
-        await addDoc(collection(db, 'events'), dataToSave);
-        await logAdminAction('CREATE', 'Event', `Created event: ${dataToSave.name}`);
       }
-      resetEventForm();
+      notify(`${dataToSave.name} saved.`);
+      return true;
     } catch (error) {
       console.error('Save error:', error);
-      alert('Failed to save event.');
+      notifyError('This was not saved. You might not have permission.');
+      return false;
     }
   };
 
-  const renderEventList = (eventsInGroup, title) => (
-    <div className="team-category-section">
-      <h3 className="category-title">{title}</h3>
-      <div className="achievements-list">
-        {eventsInGroup.map((event) => (
-          <div key={event.id} className={`admin-achievement-card ${!event.isActive ? 'inactive-member' : ''}`}>
-            <div className="card-info">
-              <h3>{event.name} <span className={`status-badge ${event.isActive ? 'active' : 'inactive'}`}>{event.isActive ? 'Active' : 'Inactive'}</span></h3>
-              <p className="card-desc">{event.startDate} to {event.endDate || event.startDate}</p>
-              {event.description && <p className="card-desc">{event.description}</p>}
-            </div>
-            <div className="card-actions">
-              <button onClick={() => handleEventEdit(event)} className="admin-btn edit small">Edit</button>
-              <button onClick={() => handleEventDelete(event)} className="admin-btn delete small">Delete</button>
-            </div>
-          </div>
-        ))}
-        {!loading && eventsInGroup.length === 0 && <p className="empty-state">No {title.toLowerCase()} yet.</p>}
-      </div>
-    </div>
-  );
+  const nameFirst = !eventFormData.name.trim() && 'Fill in the name first';
 
   return (
-    <div className="admin-grid">
-      <div className="admin-left-column">
-        <div className="admin-glass-panel form-panel">
-          <h2>{editingEventId ? 'Edit Event' : 'Add New Event'}</h2>
-          <form onSubmit={handleEventSubmit} className="admin-form">
-            <div className="form-row">
-              <div className="form-group"><label>Name</label><input type="text" name="name" value={eventFormData.name} onChange={handleEventInputChange} required placeholder="e.g. VIT Gravitas Drone Race" /></div>
-              <div className="form-group"><label>Start Date</label><input type="date" name="startDate" value={eventFormData.startDate} onChange={handleEventInputChange} required /></div>
-              <div className="form-group"><label>End Date (optional)</label><input type="date" name="endDate" value={eventFormData.endDate} onChange={handleEventInputChange} min={eventFormData.startDate || undefined} /></div>
-            </div>
-            <div className="form-row">
-              <div className="form-group"><label>Start Time (optional)</label><input type="time" name="startTime" value={eventFormData.startTime} onChange={handleEventInputChange} /></div>
-              <div className="form-group"><label>End Time (optional)</label><input type="time" name="endTime" value={eventFormData.endTime} onChange={handleEventInputChange} /></div>
-            </div>
-            <p className="form-hint">Leave both times blank for an all-day Event. If you add one time, you must add both. All dates and times use India time.</p>
-            <div className="form-group"><label>Short Description (shown on the card)</label><textarea name="description" value={eventFormData.description} onChange={handleEventInputChange} rows="3" /></div>
-            <div className="form-group"><label>Long Description (shown in the detail popup)</label><textarea name="longDescription" value={eventFormData.longDescription} onChange={handleEventInputChange} rows="6" placeholder="Use a blank line to separate paragraphs." /></div>
-            <div className="form-row">
-              <div className="form-group"><label>Event Link (optional)</label><input type="url" name="ctaUrl" value={eventFormData.ctaUrl} onChange={handleEventInputChange} placeholder="https://example.com/register" /></div>
-              <div className="form-group"><label>Link label</label><select name="ctaLabel" value={eventFormData.ctaLabel} onChange={handleEventInputChange} disabled={!eventFormData.ctaUrl}><option value="register">Register</option><option value="explore">Explore</option></select></div>
-            </div>
-            <div className="form-group">
-              <label>Cover Image (shown on the card)</label>
-              <div className="file-upload"><input type="file" accept="image/*,.heic,.heif" ref={eventFileInputRef} onChange={(event) => uploadImages(Array.from(event.target.files || []), false)} disabled={isUploading} />{isUploading && <span className="upload-status">Uploading…</span>}</div>
-              <div className="input-divider">or</div>
-              <input type="text" name="image" value={eventFormData.image} onChange={handleEventInputChange} placeholder="Paste an image URL directly" required />
-              {eventFormData.image && <div className="image-preview achievement"><img src={eventFormData.image} alt="Preview" /></div>}
-            </div>
-            <div className="form-group">
-              <label>Gallery Images (shown in the detail popup — you can pick multiple)</label>
-              <div className="file-upload"><input type="file" accept="image/*,.heic,.heif" multiple ref={galleryFileInputRef} onChange={(event) => uploadImages(Array.from(event.target.files || []), true)} disabled={isUploading} /></div>
-              {eventFormData.galleryImages.length > 0 && <div className="event-gallery-thumbs">{eventFormData.galleryImages.map((url) => <div key={url} className="event-gallery-thumb"><img src={url} alt="Gallery" /><button type="button" className="event-gallery-remove" onClick={() => handleRemoveGalleryImage(url)} aria-label="Remove image">×</button></div>)}</div>}
-            </div>
-            <div className="form-group checkbox-group"><label><input type="checkbox" name="isActive" checked={eventFormData.isActive} onChange={handleEventInputChange} /> Active (visible on website)</label></div>
-            <div className="form-actions">{editingEventId && <button type="button" onClick={resetEventForm} className="admin-btn cancel">Cancel</button>}<button type="submit" className="admin-btn primary">{editingEventId ? 'Update Event' : 'Add Event'}</button></div>
-          </form>
-        </div>
-      </div>
-      <div className="admin-right-column"><div className="admin-glass-panel list-panel"><h2>Current Events</h2>{renderEventList(groups.ongoing, 'Ongoing Events')}{renderEventList(groups.upcoming, 'Upcoming Events')}{renderEventList(groups.past, 'Past Events')}</div></div>
-    </div>
+    <>
+      <TabHead title="Events" text="Events move from upcoming to live to past by themselves, going by their dates in India time." page="/events">
+        <button type="button" className="ad-btn is-main" onClick={handleEventAdd}><Plus size={18} aria-hidden="true" />Add event</button>
+      </TabHead>
+
+      {loading ? <p className="ad-loading">Loading…</p> : events.length === 0 && (
+        <p className="ad-empty">No events yet. Add the first one.</p>
+      )}
+      {[['Live now', groups.ongoing], ['Upcoming', groups.upcoming], ['Past', groups.past]].map(([title, list]) => list.length > 0 && (
+        <section key={title} className="ad-section">
+          <h2>{title}</h2>
+          <ul className="ad-list">
+            {list.map((event) => (
+              <Row
+                key={event.id}
+                picture={event.image ? cloudinaryWidth(event.image, 300) : <CalendarDays size={20} aria-hidden="true" />}
+                title={event.name}
+                tag={event.isActive === false && 'Hidden'}
+                detail={`${formatDates(event)}${event.description ? `. ${event.description}` : ''}`}
+                isHidden={event.isActive === false}
+                onOpen={() => handleEventEdit(event)}
+                onDelete={() => handleEventDelete(event)}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+
+      {editingEventId && (
+        <EditorPanel title={editingEventId === 'new' ? 'Add event' : 'Edit event'} value={eventFormData} onSave={handleEventSave} onClose={() => setEditingEventId(null)} busy={uploading}>
+          <Field label="Name" value={eventFormData.name} onChange={change('name')} required placeholder="Gravitas Drone Race" />
+          <div className="ad-pair">
+            <Field label="First day" type="date" value={eventFormData.startDate} onChange={change('startDate')} required />
+            <Field label="Last day" type="date" value={eventFormData.endDate} onChange={change('endDate')} min={eventFormData.startDate || undefined} hint="Leave empty for a one-day event." />
+          </div>
+          <div className="ad-pair">
+            <Field label="Starts at" type="time" value={eventFormData.startTime} onChange={change('startTime')} />
+            <Field label="Ends at" type="time" value={eventFormData.endTime} onChange={change('endTime')} hint="Leave both empty for all day." />
+          </div>
+          <Field label="Short description" as="textarea" rows={3} value={eventFormData.description} onChange={change('description')} hint="Shown in the list of events." />
+          <Field label="Full description" as="textarea" rows={6} value={eventFormData.longDescription} onChange={change('longDescription')} hint="Shown when someone opens the event. Leave an empty line between paragraphs." />
+          <FileField label="Cover photo" value={eventFormData.image} onFiles={uploadCover} onLink={change('image')} uploading={uploading} blocked={nameFirst} />
+          <div className="ad-field">
+            <FileField label="More photos" kind="photos" hint="Shown when someone opens the event." onFiles={uploadGallery} uploading={uploading} blocked={nameFirst} />
+            {eventFormData.galleryImages.length > 0 && (
+              <ul className="ad-thumbs">
+                {eventFormData.galleryImages.map((url, i) => (
+                  <li key={url}>
+                    <img src={cloudinaryWidth(url, 300)} alt="" />
+                    <button type="button" onClick={() => removeGalleryImage(url)} aria-label={`Remove photo ${i + 1}`}><X size={16} aria-hidden="true" /></button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="ad-pair">
+            <Field label="Link (optional)" type="url" value={eventFormData.ctaUrl} onChange={change('ctaUrl')} placeholder="https://…" />
+            <Field label="Link button says" as="select" value={eventFormData.ctaLabel} onChange={change('ctaLabel')} disabled={!eventFormData.ctaUrl}>
+              <option value="register">Register</option>
+              <option value="explore">Explore</option>
+            </Field>
+          </div>
+          <Switch label="Show on the website" checked={eventFormData.isActive} onChange={change('isActive')} />
+        </EditorPanel>
+      )}
+    </>
   );
 };
 

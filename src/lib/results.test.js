@@ -23,6 +23,11 @@ test('getResult stays silent about anything that is not a podium finish', () => 
   assert.equal(getResult({}), null);
 });
 
+test('getResult prefers the result typed in the admin', () => {
+  assert.equal(getResult({ description: 'Placed 3rd in the league.', result: ' Best rookie ' }), 'Best rookie');
+  assert.equal(getResult({ description: 'Placed 3rd in the league.', result: '  ' }), '3rd place');
+});
+
 test('getEventName drops the placing, the year and "Award"', () => {
   assert.equal(getEventName({ title: '1st Place – LOS Race', year: '2019' }), 'LOS Race');
   assert.equal(getEventName({ title: 'ISDC 2026', year: '2026' }), 'ISDC');
