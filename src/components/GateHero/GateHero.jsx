@@ -49,9 +49,16 @@ function fit(el, [fx, fy], box) {
   el.style.transform = `translate(${x}px, ${y}px) scale(${s})`;
 }
 
-// A photo or clip set in the admin that no longer loads, such as a dead link.
+// A photo or clip that did not load. One set in the admin, such as a dead link,
+// gives way to the original. An original is asked for once more, because a weak
+// connection can drop it halfway.
 function showOriginal({ currentTarget: el }, original) {
-  if (!el.src.endsWith(original)) el.src = original;
+  if (!el.src.endsWith(original)) {
+    el.src = original;
+  } else if (!el.dataset.retried) {
+    el.dataset.retried = 'true';
+    setTimeout(() => { el.src = original; }, 2000);
+  }
 }
 
 /**
