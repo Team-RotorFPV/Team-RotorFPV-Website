@@ -7,6 +7,7 @@ import { collection, onSnapshot, query, orderBy, doc, getDoc } from 'firebase/fi
 import { db } from '../firebase';
 import { useIsMobile } from '../hooks/useIsMobile';
 import Seo from '../components/Seo';
+import MobileBoard from '../components/MobileBoard';
 import './Board.css';
 
 const MemberCard = ({ member }) => {
@@ -44,9 +45,11 @@ const MemberCard = ({ member }) => {
           <p className="member-role-text">{member.role}</p>
           {member.jobTitle && <p className="member-job-title">{member.jobTitle}</p>}
           <div className="member-socials">
-            <a href={member.linkedin} className="member-linkedin" target="_blank" rel="noreferrer">
-              <FaLinkedin size={24} />
-            </a>
+            {member.linkedin && (
+              <a href={member.linkedin} className="member-linkedin" target="_blank" rel="noreferrer">
+                <FaLinkedin size={24} />
+              </a>
+            )}
             {member.github && (
               <a href={member.github} className="member-github" target="_blank" rel="noreferrer">
                 <FaGithub size={24} />
@@ -60,19 +63,17 @@ const MemberCard = ({ member }) => {
 };
 
 // Member cards are designed at a fixed size. Each section keeps a locked
-// layout (one row of up to MAX_COLS cards; 2 per row on phones) and the cards
+// layout (one row of up to MAX_COLS cards; phones use MobileBoard) and the cards
 // scale down as a whole to fit, instead of wrapping into new rows. Every
 // section uses the same scale — the one the widest row needs — so all cards on
 // the page stay the same size.
 const CARD_W = 250;
 const CARD_GAP = 50;
 const MAX_COLS = 5;
-const PHONE_COLS = 2;
 
 const CardRow = ({ members, className, scaleCols }) => {
   const frameRef = useRef(null);
   const [width, setWidth] = useState(0);
-  const isMobile = useIsMobile();
 
   useLayoutEffect(() => {
     const el = frameRef.current;
@@ -83,10 +84,9 @@ const CardRow = ({ members, className, scaleCols }) => {
     return () => ro.disconnect();
   }, []);
 
-  const maxCols = isMobile ? PHONE_COLS : MAX_COLS;
-  const cols = Math.min(members.length, maxCols);
+  const cols = Math.min(members.length, MAX_COLS);
   const rowWidth = cols * CARD_W + (cols - 1) * CARD_GAP;
-  const fitCols = Math.min(scaleCols, maxCols);
+  const fitCols = Math.min(scaleCols, MAX_COLS);
   const fitWidth = fitCols * CARD_W + (fitCols - 1) * CARD_GAP;
   const scale = width && fitCols ? Math.min(1, width / fitWidth) : 1;
 
@@ -123,6 +123,7 @@ const Board = () => {
   const [showExBoardOverlay, setShowExBoardOverlay] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const isMobile = useIsMobile();
   const pillRef = useRef(null);
   const isWheelScrollingRef = useRef(false);
   const overscrollAmountRef = useRef(0);
@@ -269,7 +270,7 @@ const Board = () => {
 
     pill.addEventListener('wheel', handleWheel, { passive: false });
     return () => pill.removeEventListener('wheel', handleWheel);
-  }, [activeYear, years, loading]);
+  }, [activeYear, years, loading, isMobile]);
 
   useEffect(() => {
     const handleWindowWheel = (e) => {
@@ -388,20 +389,32 @@ const Board = () => {
   // Widest section decides the shared card scale (see CardRow).
   const scaleCols = Math.max(activeData.leaders.length, activeData.technical.length, activeData.essential.length);
 
-  // Touch devices can't drive the pill with a scroll wheel, so the mobile arrows
-  // step through years directly. Years are sorted newest-first, so up goes to a
-  // newer year (lower index) and down to an older one.
   const activeIndex = years.indexOf(activeYear);
-  const goToNewerYear = () => {
-    if (activeIndex > 0) changeYear(years[activeIndex - 1]);
-  };
-  const goToOlderYear = () => {
-    if (activeIndex >= 0 && activeIndex < years.length - 1) changeYear(years[activeIndex + 1]);
-  };
+  const seo = <Seo description="Meet the team behind Team RotorFPV — the management, technical, and essential members driving VIT's FPV drone racing team." />;
+
+  if (isMobile) {
+    return (
+      <>
+        {seo}
+        <MobileBoard
+          years={years}
+          activeYear={activeYear}
+          onSelectYear={setActiveYear}
+          formatYear={formatBoardYear}
+          groups={[
+            { title: 'Management', members: activeData.leaders },
+            { title: 'Technical', members: activeData.technical },
+            { title: 'Essential', members: activeData.essential },
+          ]}
+          seniorCorePhoto={teamYearsData[activeYear]?.seniorCorePhoto}
+        />
+      </>
+    );
+  }
 
   return (
     <div className="team-page">
-      <Seo description="Meet the team behind Team RotorFPV — the management, technical, and essential members driving VIT's FPV drone racing team." />
+      {seo}
       <div className="team-content">
         <div className={`team-year-section active-section ${isAnimating ? 'fade-out' : 'fade-in'}`}>
           <h2 className="year-title">
@@ -442,17 +455,6 @@ const Board = () => {
 
       {/* The Pill Timeline */}
       <div className="timeline-pill-container" ref={pillRef}>
-        {/* Mobile-only year steppers (no scroll wheel on touch) */}
-        <button
-          type="button"
-          className="timeline-arrow timeline-arrow--up"
-          onClick={goToNewerYear}
-          disabled={activeIndex <= 0}
-          aria-label="Newer year"
-        >
-          ▲
-        </button>
-
         <GlassSurface
           width={100}
           height={130}
@@ -487,16 +489,6 @@ const Board = () => {
             })}
           </div>
         </GlassSurface>
-
-        <button
-          type="button"
-          className="timeline-arrow timeline-arrow--down"
-          onClick={goToOlderYear}
-          disabled={activeIndex >= years.length - 1}
-          aria-label="Older year"
-        >
-          ▼
-        </button>
       </div>
 
       {showExBoardOverlay && (

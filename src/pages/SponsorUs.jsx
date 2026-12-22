@@ -7,13 +7,19 @@ import SpotlightCard from '../components/SpotlightCard';
 import LogoLoop from '../components/LogoLoop';
 import { Cpu, Code, Factory } from 'lucide-react';
 import Seo from '../components/Seo';
+import { useIsMobile } from '../hooks/useIsMobile';
 import './SponsorUs.css';
+
+// The admin writes each reason as "1.Brand Visibility – Showcase your logo…".
+// Phones show the first part as a heading, which breaks up the wall of text.
+const REASON = /^\d+\.\s*(.+?)\s+[–—-]\s+(.+)$/;
 
 const SponsorUs = () => {
   const [sponsors, setSponsors] = useState([]);
   const [settings, setSettings] = useState(null);
   const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     // Fetch settings
@@ -123,13 +129,8 @@ const SponsorUs = () => {
     }
   };
 
-  // The contact form now lives on the home page; go there and scroll to it.
-  const goToContact = () => {
-    navigate('/');
-    setTimeout(() => {
-      document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
-    }, 350);
-  };
+  // The contact form now lives on the home page, which scrolls to it.
+  const goToContact = () => navigate('/#contact');
 
   const helpOptions = [
     {
@@ -220,6 +221,15 @@ const SponsorUs = () => {
                 .filter(line => line.trim() !== '')
                 .map((line, idx) => {
                   const trimmed = line.trim();
+                  const reason = isMobile && trimmed.match(REASON);
+                  if (reason) {
+                    return (
+                      <div key={idx} className="sponsor-reason">
+                        <h3>{reason[1]}</h3>
+                        <p>{reason[2]}</p>
+                      </div>
+                    );
+                  }
                   if (trimmed.startsWith('-') || trimmed.startsWith('*')) {
                     return (
                       <div key={idx} className="sponsor-bullet">

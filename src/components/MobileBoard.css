@@ -1,0 +1,117 @@
+/* Type and colours come from the desktop member card (Board.css). */
+.mboard {
+  padding: 24px 0 72px;
+}
+
+.mboard .m-title {
+  padding: 0 24px;
+}
+
+.mboard section {
+  padding: 56px var(--m-gutter) 0;
+}
+
+.mboard ul {
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.mboard li {
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+}
+
+.mboard-photo {
+  aspect-ratio: 11 / 14;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(10, 25, 47, 0.5);
+}
+
+.mboard-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mboard-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 14px 2px 4px;
+  text-align: center;
+}
+
+.mboard .member-name-text {
+  margin-bottom: 4px;
+}
+
+.mboard .member-role-text {
+  margin-bottom: 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
+}
+
+.mboard .member-job-title {
+  margin: 2px 0 0;
+  font-size: 0.85rem;
+}
+
+.mboard-links {
+  display: flex;
+  margin-top: auto;
+}
+
+.mboard-links a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  color: #fff;
+}
+
+.mboard-links a:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -4px;
+}
+
+.mboard .mboard-odd > li:first-child {
+  grid-column: 1 / -1;
+  flex-direction: row;
+}
+
+.mboard .mboard-odd > li:first-child .mboard-photo {
+  /* The width of a photo in the two-column cards below. */
+  width: calc(50% - 7px);
+  flex: none;
+}
+
+.mboard .mboard-odd > li:first-child .mboard-text {
+  justify-content: center;
+  padding: 8px;
+}
+
+.mboard .mboard-odd > li:first-child .member-name-text {
+  font-size: 1.7rem;
+}
+
+.mboard .mboard-odd > li:first-child .member-role-text {
+  font-size: 0.9rem;
+}
+
+.mboard .mboard-odd > li:first-child .mboard-links {
+  margin-top: 8px;
+}
+
+.mboard-core {
+  display: block;
+  width: 100%;
+  border-radius: 15px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+}

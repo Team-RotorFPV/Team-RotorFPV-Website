@@ -70,8 +70,35 @@
 }
 
 @media (max-width: 768px) {
+  .gallery-page {
+    margin-top: calc(-1 * var(--m-nav));
+  }
+
+  /* Title and hint sit below the faces in the photo, on a darker foot. */
+  .gallery-hero::after {
+    content: '';
+    position: absolute;
+    inset: 50% 0 0;
+    background: linear-gradient(to top, rgba(5, 13, 26, 0.85), transparent);
+    opacity: var(--gallery-hero-shade, 1);
+  }
+
+  .gallery-hero-text {
+    top: auto;
+    bottom: calc(100vh - 100svh + 36px);
+    z-index: 1;
+    transform: translateX(-50%);
+  }
+
   .gallery-hero-text .scroll-float-text {
-    font-size: 2.5rem;
+    margin-bottom: 4px;
+    font-size: 3.25rem;
+  }
+
+  .gallery-hero-scroll {
+    position: static;
+    transform: none;
+    opacity: 1;
   }
 }
 
@@ -89,6 +116,12 @@
   padding-top: 240px; /* Base offset for the navbar (-100px margin) */
   margin-bottom: 50px;
   will-change: transform, opacity;
+}
+
+@media (max-width: 768px) {
+  .gallery-container {
+    padding: 100px 10px 0;
+  }
 }
 
 /* Lightbox Modal */

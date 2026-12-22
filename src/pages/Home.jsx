@@ -1,17 +1,21 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { collection, doc, onSnapshot } from 'firebase/firestore';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { db } from '../firebase';
 import VariableProximity from '../components/VariableProximity';
 import ShinyText from '../components/ShinyText';
 import LogoLoop from '../components/LogoLoop';
+import MobileHero from '../components/MobileHero';
+import MobileResults from '../components/MobileResults';
 import Seo from '../components/Seo';
 import useEventNow from '../hooks/useEventNow';
+import { useIsMobile } from '../hooks/useIsMobile';
 import { getHomepageEventAnnouncements } from '../lib/eventSchedule';
 import { API_URL } from '../lib/apiUrl';
 import './Home.css';
 
-const DEFAULT_VIDEO = '/TRFPV_Assets/Teamvideo.mp4';
+// A compressed copy of Teamvideo.mp4 without sound (8.5 MB instead of 42 MB).
+const DEFAULT_VIDEO = '/TRFPV_Assets/Teamvideo-web.mp4';
 
 const isMediaUrl = (value) => {
   if (typeof value !== 'string') return false;
@@ -59,6 +63,13 @@ const Home = () => {
   const [formData, setFormData] = useState(EMPTY_CONTACT_FORM);
   const [status, setStatus] = useState({ loading: false, success: false, error: '' });
   const now = useEventNow();
+  const isMobile = useIsMobile();
+  const location = useLocation();
+
+  // Links to /#contact, from any page, land on that section.
+  useEffect(() => {
+    if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, [location]);
 
   useEffect(() => {
     const unsubscribe = onSnapshot(doc(db, 'settings', 'home'), (docSnap) => {
@@ -105,7 +116,7 @@ const Home = () => {
     update();
     window.addEventListener('scroll', update, { passive: true });
     return () => window.removeEventListener('scroll', update);
-  }, []);
+  }, [isMobile]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -160,60 +171,78 @@ const Home = () => {
     };
   }), [events, now]);
 
+  const ticker = tickerItems.length > 0 && (
+    <div className="home-event-ticker">
+      <LogoLoop
+        logos={tickerItems}
+        speed={45}
+        direction="left"
+        logoHeight={14}
+        gap={64}
+        hoverSpeed={0}
+        fadeOut
+        fadeOutColor="rgba(0, 0, 0, 0.32)"
+        ariaLabel="Current Team RotorFPV events"
+        renderItem={(item) => item.node}
+      />
+    </div>
+  );
+
   return (
     <>
       <Seo description="Team RotorFPV is VIT's premier FPV drone racing and engineering team — we design, build, and fly high-performance racing drones and compete nationally and internationally." />
-      <div className="home-container" ref={containerRef}>
-        <div className="video-background">
-          <video key={videoSrc} autoPlay loop muted playsInline onError={handleVideoError}>
-            <source src={videoSrc} />
-          </video>
-          <div className="video-overlay"></div>
-        </div>
-
-        {tickerItems.length > 0 && (
-          <div className="home-event-ticker">
-            <LogoLoop
-              logos={tickerItems}
-              speed={45}
-              direction="left"
-              logoHeight={14}
-              gap={64}
-              hoverSpeed={0}
-              fadeOut
-              fadeOutColor="rgba(0, 0, 0, 0.32)"
-              ariaLabel="Current Team RotorFPV events"
-              renderItem={(item) => item.node}
-            />
+      {isMobile ? (
+        <>
+          <MobileHero
+            heroRef={containerRef}
+            videoSrc={videoSrc === DEFAULT_VIDEO ? null : videoSrc}
+            onVideoError={handleVideoError}
+          >
+            {ticker}
+          </MobileHero>
+          <MobileResults />
+        </>
+      ) : (
+        <div className="home-container" ref={containerRef}>
+          <div className="video-background">
+            <video key={videoSrc} autoPlay loop muted playsInline onError={handleVideoError}>
+              <source src={videoSrc} />
+            </video>
+            <div className="video-overlay"></div>
           </div>
-        )}
 
-        <div className="hero-content">
-          <h1 className="brand-font hero-quote">
-            <VariableProximity
-              label='"Build . Fly . Crash . Repeat"'
-              className="variable-proximity-demo"
-              fromFontVariationSettings="'wght' 200, 'opsz' 9"
-              toFontVariationSettings="'wght' 500, 'opsz' 40"
-              containerRef={containerRef}
-              radius={120}
-              falloff="exponential"
-            />
-          </h1>
+          {ticker}
+
+          <div className="hero-content">
+            <h1 className="brand-font hero-quote">
+              <VariableProximity
+                label='"Build . Fly . Crash . Repeat"'
+                className="variable-proximity-demo"
+                fromFontVariationSettings="'wght' 200, 'opsz' 9"
+                toFontVariationSettings="'wght' 500, 'opsz' 40"
+                containerRef={containerRef}
+                radius={120}
+                falloff="exponential"
+              />
+            </h1>
+          </div>
         </div>
-      </div>
+      )}
 
       <section id="about-us" className="about-section">
         <div className="about-content">
           <h2 className="about-title">
             <ShinyText text="About Us" speed={3} />
           </h2>
-          {aboutText
-            .split('\n')
-            .filter((line) => line.trim() !== '')
-            .map((line, idx) => (
-              <p key={idx} className="about-paragraph">{line}</p>
-            ))}
+          {/* On phones the text sits right on the footage, so it gets a card. */}
+          <div className={isMobile ? 'glass-form-card home-about-card' : undefined}>
+            {aboutText
+              .split('\n')
+              .filter((line) => line.trim() !== '')
+              .map((line, idx) => (
+                <p key={idx} className="about-paragraph">{line}</p>
+              ))}
+          </div>
         </div>
       </section>
 
@@ -255,8 +284,8 @@ const Home = () => {
                 </div>
 
                 <div className="form-group">
-                  <label>Query Type <span className="required">*</span></label>
-                  <select name="queryType" value={formData.queryType} onChange={handleChange} required>
+                  <label htmlFor="contact-queryType">Query Type <span className="required">*</span></label>
+                  <select id="contact-queryType" name="queryType" value={formData.queryType} onChange={handleChange} required>
                     <option value="" disabled>Select a query type</option>
                     <option value="General Query">General Query</option>
                     <option value="Partnership">Partnership</option>
@@ -266,30 +295,30 @@ const Home = () => {
                 </div>
 
                 <div className="form-group">
-                  <label>Name <span className="required">*</span></label>
-                  <input type="text" name="name" value={formData.name} onChange={handleChange} placeholder="Your Name" required />
+                  <label htmlFor="contact-name">Name <span className="required">*</span></label>
+                  <input id="contact-name" type="text" autoComplete="name" name="name" value={formData.name} onChange={handleChange} placeholder="Your Name" required />
                 </div>
 
                 {formData.queryType === 'Partnership' && (
                   <div className="form-group">
-                    <label>Organization Name</label>
-                    <input type="text" name="organization" value={formData.organization} onChange={handleChange} placeholder="Your Organization" />
+                    <label htmlFor="contact-organization">Organization Name</label>
+                    <input id="contact-organization" type="text" autoComplete="organization" name="organization" value={formData.organization} onChange={handleChange} placeholder="Your Organization" />
                   </div>
                 )}
 
                 <div className="form-group">
-                  <label>Phone</label>
-                  <input type="text" name="phone" value={formData.phone} onChange={handleChange} placeholder="Your Phone Number" />
+                  <label htmlFor="contact-phone">Phone</label>
+                  <input id="contact-phone" type="tel" autoComplete="tel" name="phone" value={formData.phone} onChange={handleChange} placeholder="Your Phone Number" />
                 </div>
 
                 <div className="form-group">
-                  <label>Email <span className="required">*</span></label>
-                  <input type="email" name="email" value={formData.email} onChange={handleChange} placeholder="Your Email" required />
+                  <label htmlFor="contact-email">Email <span className="required">*</span></label>
+                  <input id="contact-email" type="email" autoComplete="email" name="email" value={formData.email} onChange={handleChange} placeholder="Your Email" required />
                 </div>
 
                 <div className="form-group">
-                  <label>Additional Details <span className="required">*</span></label>
-                  <textarea name="message" value={formData.message} onChange={handleChange} placeholder="Enter details here..." rows="4" required maxLength="2000"></textarea>
+                  <label htmlFor="contact-message">Additional Details <span className="required">*</span></label>
+                  <textarea id="contact-message" name="message" value={formData.message} onChange={handleChange} placeholder="Enter details here..." rows="4" required maxLength="2000"></textarea>
                 </div>
 
                 {status.error && <div className="form-error-message" style={{ color: '#ff4d4d', marginBottom: '1rem', fontSize: '0.9rem' }}>{status.error}</div>}

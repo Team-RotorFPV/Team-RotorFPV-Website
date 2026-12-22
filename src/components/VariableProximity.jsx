@@ -15,8 +15,9 @@ function useAnimationFrame(callback) {
   }, [callback]);
 }
 
-function useMousePositionRef(containerRef) {
-  const positionRef = useRef({ x: 0, y: 0 });
+function useMousePositionRef(containerRef, sharedRef) {
+  const ownRef = useRef({ x: 0, y: 0 });
+  const positionRef = sharedRef || ownRef;
 
   useEffect(() => {
     const updatePosition = (x, y) => {
@@ -40,7 +41,7 @@ function useMousePositionRef(containerRef) {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('touchmove', handleTouchMove);
     };
-  }, [containerRef]);
+  }, [containerRef, positionRef]);
 
   return positionRef;
 }
@@ -51,6 +52,7 @@ const VariableProximity = forwardRef((props, ref) => {
     fromFontVariationSettings,
     toFontVariationSettings,
     containerRef,
+    positionRef, // optional: lets the page move the swell without a pointer
     radius = 50,
     falloff = 'linear',
     className = '',
@@ -61,7 +63,7 @@ const VariableProximity = forwardRef((props, ref) => {
 
   const letterRefs = useRef([]);
   const interpolatedSettingsRef = useRef([]);
-  const mousePositionRef = useMousePositionRef(containerRef);
+  const mousePositionRef = useMousePositionRef(containerRef, positionRef);
   const lastPositionRef = useRef({ x: null, y: null });
 
   const parsedSettings = useMemo(() => {

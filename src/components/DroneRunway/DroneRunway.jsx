@@ -188,11 +188,16 @@ export default function DroneRunway({ drones, isMobile, onExplore, paused }) {
 
             <div className="dr-actions">
               <button type="button" className="dr-explore" onClick={() => onExplore(drone)}>
-                Explore in 3D
+                {isMobile ? 'Look inside' : 'Explore in 3D'}
                 <span className="dr-explore-arrow" aria-hidden="true">
                   <ArrowUpRight size={18} strokeWidth={2.25} />
                 </span>
               </button>
+              {isMobile && count > 1 && (
+                <button type="button" className="dr-next m-glass" onClick={() => goTo((active + 1) % count)}>
+                  Next: {drones[(active + 1) % count].name}
+                </button>
+              )}
             </div>
 
           </section>

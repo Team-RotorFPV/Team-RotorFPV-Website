@@ -393,34 +393,6 @@
   opacity: 0.8;
 }
 
-@media screen and (max-width: 768px) {
-  .home-event-ticker {
-    top: calc(120px + env(safe-area-inset-top, 0px));
-  }
-
-  .home-event-ticker-link {
-    font-size: 0.75rem;
-  }
-
-  .hero-quote {
-    font-size: 1.5rem;
-    font-weight: 400; /* slightly thicker on mobile for readability */
-  }
-
-  .about-section {
-    padding: 70px 1.5rem 60px;
-  }
-
-  .about-title {
-    font-size: 2rem;
-  }
-
-  .about-paragraph {
-    font-size: 1rem;
-    line-height: 1.8;
-  }
-}
-
 @media (max-width: 900px) {
   .contact-page-wrapper {
     flex-direction: column;
@@ -441,5 +413,86 @@
 
   .glass-form-card {
     padding: 30px 20px;
+  }
+}
+
+/* Phones: the same page, sized for a narrow screen. */
+@media (max-width: 768px) {
+  .home-container {
+    height: 100svh;
+    margin-top: calc(-1 * var(--m-nav));
+  }
+
+  .video-background {
+    height: 100lvh; /* doesn't resize when the browser's bars hide */
+  }
+
+  .home-event-ticker {
+    top: var(--m-nav);
+  }
+
+  .home-event-ticker-link {
+    font-size: 0.8rem;
+  }
+
+  .hero-content {
+    padding: 0 1rem;
+    margin-bottom: 12svh;
+  }
+
+  /* As large as "Crash . Repeat" fits, which makes it two lines. */
+  .hero-quote {
+    font-size: min(10.8vw, 4.5rem);
+    line-height: 1.2;
+  }
+
+  .about-section {
+    padding: 72px var(--m-gutter) 0;
+    scroll-margin-top: 56px;
+  }
+
+  .about-title {
+    margin-bottom: 32px;
+  }
+
+  .home-about-card {
+    max-width: none;
+    padding: 28px 22px;
+  }
+
+  .about-paragraph {
+    font-size: 1.05rem;
+    line-height: 1.8;
+  }
+
+  .home-contact-section {
+    padding: 80px var(--m-gutter) 72px;
+    scroll-margin-top: 40px;
+  }
+
+  .contact-page-wrapper {
+    gap: 12px;
+  }
+
+  .contact-left {
+    padding: 0 8px;
+  }
+
+  .contact-description {
+    margin-bottom: 20px;
+  }
+
+  .contact-info-row {
+    padding: 0;
+  }
+
+  .info-label {
+    width: 72px;
+  }
+
+  .info-value {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
 }

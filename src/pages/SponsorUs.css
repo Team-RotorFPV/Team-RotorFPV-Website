@@ -354,31 +354,94 @@
   }
 }
 
+/* Phones: the same type and cards, spaced for a narrow screen. */
 @media (max-width: 768px) {
-  .partners-content {
-    padding: 0 40px;
+  .partners-page {
+    padding: 24px 0 72px;
   }
-  
-  .why-sponsor-text {
-    padding: 20px;
-    font-size: 1rem;
+
+  .partners-content {
+    padding: 0 var(--m-gutter);
   }
 
   .sponsor-hero-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .sponsor-hero,
+  .how-to-help-section,
+  .why-sponsor-section {
+    margin-bottom: 72px;
+  }
+
+  .sponsor-hero-title {
+    margin-bottom: 16px;
   }
 
   .hero-actions {
     flex-direction: column;
+    gap: 12px;
+  }
+
+  .brochure-btn,
+  .contact-btn {
+    padding: 16px 28px;
+  }
+
+  .sponsor-hero-image img {
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  }
+
+  .section-title {
+    margin-bottom: 32px;
   }
 
   .help-cards-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
   }
-}
 
-@media (max-width: 480px) {
-  .partners-content {
-    padding: 0 15px;
+  .help-card {
+    padding: 28px 24px;
+  }
+
+  .help-card-icon {
+    margin-bottom: 12px;
+  }
+
+  .help-card h3 {
+    margin-bottom: 8px;
+  }
+
+  .why-sponsor-card {
+    padding: 28px 22px;
+  }
+
+  .why-sponsor-content {
+    font-size: 1.05rem;
+    line-height: 1.7;
+  }
+
+  .sponsor-reason h3 {
+    margin-bottom: 6px;
+    font-size: 1.3rem;
+    color: #fff;
+  }
+
+  .sponsor-reason + .sponsor-reason {
+    margin-top: 24px;
+    padding-top: 24px;
+    border-top: 1px solid #233554;
+  }
+
+  .why-sponsor-content .sponsor-reason p {
+    margin: 0;
+  }
+
+  /* Let the logos run off both edges of the screen instead of fading out
+     inside the page margins, which cut their names in half. */
+  .sponsors-loop {
+    margin: 12px calc(-1 * var(--m-gutter)) 0;
   }
 }

@@ -1,7 +1,8 @@
 import React, { useEffect, lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useLocation, useNavigationType, Navigate } from 'react-router-dom';
 import { useIsMobile } from './hooks/useIsMobile';
 import Navbar from './components/Navbar';
+import MobileNav from './components/MobileNav';
 import Footer from './components/Footer';
 import ViewDropdown from './components/ViewDropdown';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -25,20 +26,6 @@ const Board = lazy(() => import('./pages/Board'));
 const SponsorUs = lazy(() => import('./pages/SponsorUs'));
 const FormalAchievements = lazy(() => import('./pages/FormalAchievements'));
 
-// The contact form moved to the home page. Keep old /contact links working by
-// redirecting to home and scrolling to the contact section.
-function ContactRedirect() {
-  const navigate = useNavigate();
-  useEffect(() => {
-    navigate('/', { replace: true });
-    const t = setTimeout(() => {
-      document.getElementById('contact')?.scrollIntoView({ behavior: 'smooth' });
-    }, 350);
-    return () => clearTimeout(t);
-  }, [navigate]);
-  return null;
-}
-
 // The interactive FPV experience is desktop-only — on phones it's heavy and the
 // scroll-driven flight doesn't translate to touch, so we fall back to the formal
 // achievements page (the default achievements view on mobile).
@@ -50,6 +37,8 @@ function InteractiveAchievementsRoute() {
 
 function AppContent() {
   const location = useLocation();
+  const navigationType = useNavigationType();
+  const isMobile = useIsMobile();
   const isInteractiveAchievementsPage = location.pathname === '/interactive-achievements';
   // The drones runway is a full-screen scroll experience that ends on the last
   // drone; a footer below it would scroll the pinned stage away.
@@ -68,20 +57,32 @@ function AppContent() {
     }).catch(() => {});
   }, [location.pathname]);
 
+  // Start a newly opened page at the top. Back/forward keeps the browser's own
+  // position, and a link with a #hash is scrolled to by the page that owns it.
+  useEffect(() => {
+    if (navigationType !== 'POP' && !location.hash) window.scrollTo(0, 0);
+  }, [location.pathname, location.hash, navigationType]);
+
+  // The home page's video covers the background completely, so don't run the
+  // shader behind it.
+  const showSilk = location.pathname !== '/';
+
   return (
     <>
       <div className="app-background">
-        <Suspense fallback={null}>
-          <Silk
-            speed={3.7}
-            scale={1}
-            color="#022e5223"
-            noiseIntensity={1.3}
-            rotation={0}
-          />
-        </Suspense>
+        {showSilk && (
+          <Suspense fallback={null}>
+            <Silk
+              speed={3.7}
+              scale={1}
+              color="#022e5223"
+              noiseIntensity={1.3}
+              rotation={0}
+            />
+          </Suspense>
+        )}
       </div>
-      <Navbar />
+      {isMobile ? <MobileNav /> : <Navbar />}
       <ViewDropdown />
       <main>
         <ErrorBoundary>
@@ -95,7 +96,8 @@ function AppContent() {
             <Route path="/sponsor-us" element={<SponsorUs />} />
             <Route path="/events" element={<Events />} />
             <Route path="/drones" element={<Drones />} />
-            <Route path="/contact" element={<ContactRedirect />} />
+            {/* The contact form moved to the home page; keep old links working. */}
+            <Route path="/contact" element={<Navigate to="/#contact" replace />} />
             <Route path="/admin" element={<Admin />} />
             </Routes>
           </Suspense>

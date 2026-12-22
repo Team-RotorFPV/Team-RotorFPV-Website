@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useLayoutEffect } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
@@ -7,7 +7,10 @@ import { collection, query, orderBy, onSnapshot, doc } from 'firebase/firestore'
 import { db } from '../firebase';
 import Masonry from '../components/Masonry';
 import ScrollFloat from '../components/ScrollFloat';
+import PhotoViewer from '../components/PhotoViewer';
 import Seo from '../components/Seo';
+import { useIsMobile } from '../hooks/useIsMobile';
+import { cloudinaryWidth } from '../lib/cloudinary';
 import './Gallery.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -19,6 +22,13 @@ const Gallery = () => {
   const [selectedImage, setSelectedImage] = useState(null);
   const [heroImgUrl, setHeroImgUrl] = useState(null);
   const [loadingHero, setLoadingHero] = useState(true);
+  const isMobile = useIsMobile();
+
+  // The grid waits for every photo to load, so phones get smaller copies.
+  const gridItems = useMemo(
+    () => (isMobile ? galleryItems.map((item) => ({ ...item, img: cloudinaryWidth(item.img, 500) })) : galleryItems),
+    [galleryItems, isMobile],
+  );
 
   const wrapperRef = useRef(null);
   const heroImgRef = useRef(null);
@@ -51,6 +61,8 @@ const Gallery = () => {
           duration: 1
         }, 0);
       }
+      // The dark foot behind the title on phones (Gallery.css) goes with it.
+      tl.fromTo(wrapperRef.current, { '--gallery-hero-shade': 1 }, { '--gallery-hero-shade': 0, ease: 'none', duration: 1 }, 0);
       // Fade the hero text (title + scroll hint) in sync with the image
       tl.to(heroTextRef.current, {
         opacity: 0,
@@ -146,7 +158,7 @@ const Gallery = () => {
             <div style={{ color: 'white', textAlign: 'center', marginTop: '50px' }}>Loading gallery...</div>
           ) : galleryItems.length > 0 ? (
             <Masonry
-              items={galleryItems}
+              items={gridItems}
               ease="power3.out"
               duration={0.6}
               stagger={0.05}
@@ -166,8 +178,16 @@ const Gallery = () => {
         </div>
       </div>
 
+      {selectedImage && isMobile && (
+        <PhotoViewer
+          items={galleryItems}
+          startIndex={galleryItems.findIndex((item) => item.id === selectedImage.id)}
+          onClose={() => setSelectedImage(null)}
+        />
+      )}
+
       {/* Lightbox Modal */}
-      {selectedImage && createPortal(
+      {selectedImage && !isMobile && createPortal(
         <div className="gallery-lightbox" onClick={() => setSelectedImage(null)}>
           <button className="gallery-lightbox-close" onClick={() => setSelectedImage(null)}>
             &times;

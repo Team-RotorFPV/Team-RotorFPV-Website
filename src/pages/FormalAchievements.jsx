@@ -3,11 +3,15 @@ import './FormalAchievements.css';
 import { collection, onSnapshot, query, orderBy } from 'firebase/firestore';
 import { db } from '../firebase';
 import Seo from '../components/Seo';
+import AchievementsTimeline from '../components/AchievementsTimeline';
+import { useIsMobile } from '../hooks/useIsMobile';
 
 const FormalAchievements = () => {
   const [achievements, setAchievements] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [chosenYear, setSelectedYear] = useState('');
+  const isMobile = useIsMobile();
   const pillRef = React.useRef(null);
   const isWheelScrollingRef = React.useRef(false);
 
@@ -20,19 +24,11 @@ const FormalAchievements = () => {
         ...doc.data()
       }));
       setAchievements(data);
+      setLoadError(false);
       setLoading(false);
     }, (error) => {
       console.error("Error fetching achievements: ", error);
-      // Fallback data for preview/testing
-      setAchievements([
-        { id: '1', title: 'National Champions', year: '2023', position: '1st', description: 'Won the national drone racing championship.' },
-        { id: '2', title: 'Best Engineering', year: '2023', position: '2nd', description: 'Awarded for best custom frame design.' },
-        { id: '3', title: 'Global Qualifiers', year: '2024', position: '3rd', description: 'Qualified for the international tournament.' },
-        { id: '4', title: 'Speed Record', year: '2024', position: '1st', description: 'Broke the track speed record.' },
-        { id: '5', title: 'Innovation Award', year: '2025', position: '1st', description: 'New aerodynamic propulsion system.' },
-        { id: '6', title: 'Endurance Test', year: '2025', position: '2nd', description: 'Longest flight time in competition.' },
-        { id: '7', title: 'Autonomous Flight', year: '2026', position: '1st', description: 'First fully autonomous circuit completion.' },
-      ]);
+      setLoadError(true);
       setLoading(false);
     });
 
@@ -54,18 +50,6 @@ const FormalAchievements = () => {
   const selectedYear = chosenYear || defaultYear;
 
   const activeIndex = availableYears.indexOf(selectedYear);
-
-  // Touch devices can't drive the year pill with a scroll wheel, so the mobile
-  // arrows step through years directly. Years are sorted newest-first, so the
-  // up arrow goes to a newer year (lower index) and down to an older one.
-  const goToNewerYear = () => {
-    if (activeIndex > 0) setSelectedYear(availableYears[activeIndex - 1]);
-  };
-  const goToOlderYear = () => {
-    if (activeIndex >= 0 && activeIndex < availableYears.length - 1) {
-      setSelectedYear(availableYears[activeIndex + 1]);
-    }
-  };
 
   useEffect(() => {
     if (selectedYear) {
@@ -117,9 +101,28 @@ const FormalAchievements = () => {
     );
   }
 
+  if (loadError) {
+    return (
+      <div className="formal-achievements-loading formal-achievements-error" role="alert">
+        Couldn't load the achievements. Please refresh to try again.
+      </div>
+    );
+  }
+
+  const seo = <Seo description="Team RotorFPV's competition results and milestones — championships, records, and awards across years of FPV drone racing at VIT." />;
+
+  if (isMobile && availableYears.length > 0) {
+    return (
+      <>
+        {seo}
+        <AchievementsTimeline achievements={achievements} years={availableYears} />
+      </>
+    );
+  }
+
   return (
     <div className="formal-achievements-page">
-      <Seo description="Team RotorFPV's competition results and milestones — championships, records, and awards across years of FPV drone racing at VIT." />
+      {seo}
       {/* The 3D Rotating Year Dropdown Pill */}
       {availableYears.length > 0 && (
         <div className="fa-pill-container" ref={pillRef}>
@@ -145,26 +148,6 @@ const FormalAchievements = () => {
               );
             })}
           </div>
-
-          {/* Mobile-only year steppers (no scroll wheel on touch) */}
-          <button
-            type="button"
-            className="fa-pill-arrow fa-pill-arrow--up"
-            onClick={goToNewerYear}
-            disabled={activeIndex <= 0}
-            aria-label="Newer year"
-          >
-            ▲
-          </button>
-          <button
-            type="button"
-            className="fa-pill-arrow fa-pill-arrow--down"
-            onClick={goToOlderYear}
-            disabled={activeIndex >= availableYears.length - 1}
-            aria-label="Older year"
-          >
-            ▼
-          </button>
         </div>
       )}
 

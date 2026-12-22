@@ -1,0 +1,112 @@
+/* Phone navigation: the desktop's glass pill, slimmer, with a glass menu that
+   drops from it. */
+.mnav {
+  position: fixed;
+  inset: 12px 12px auto;
+  z-index: 1001;
+  height: 72px;
+}
+
+.mnav-glass {
+  background: rgba(50, 142, 255, 0.26) !important;
+}
+
+.mnav-glass .glass-surface__content {
+  justify-content: space-between;
+  padding: 0 14px 0 16px;
+}
+
+.mnav-logo img {
+  display: block;
+  border-radius: 50%;
+  object-fit: contain;
+}
+
+.mnav-toggle {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border: none;
+  background: none;
+  color: #fff;
+  filter: drop-shadow(0 1px 4px rgba(5, 13, 26, 0.7)); /* readable over bright photos */
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.mnav-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: rgba(5, 13, 26, 0.45);
+}
+
+.mnav-panel {
+  position: fixed;
+  inset: calc(var(--m-nav) - 4px) 12px auto;
+  z-index: 1000;
+  max-height: calc(100dvh - var(--m-nav) - 8px);
+  border-radius: 28px;
+  overflow-y: auto;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateY(-12px) scale(0.98);
+  transform-origin: top right;
+  transition: opacity 0.22s ease, transform 0.32s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s 0.32s;
+}
+
+.mnav-panel.open {
+  visibility: visible;
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s;
+}
+
+.mnav-panel-glass {
+  background: rgba(10, 32, 72, 0.66) !important;
+}
+
+.mnav-panel-glass .glass-surface__content {
+  padding: 12px;
+}
+
+.mnav-panel ul {
+  width: 100%;
+  list-style: none;
+}
+
+.mnav-panel a {
+  display: flex;
+  align-items: center;
+  min-height: min(52px, 9.5svh);
+  padding: 0 20px;
+  border-radius: 20px;
+  justify-content: center;
+  font-size: 1.2rem;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+/* The desktop navbar's glass pill around the current page. */
+.mnav-panel a[aria-current],
+.mnav-panel a:active {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    0 0 12px 2px rgba(255, 255, 255, 0.1) inset,
+    0 0 2px 1px rgba(255, 255, 255, 0.25) inset;
+  color: #fff;
+}
+
+.mnav a:focus-visible,
+.mnav button:focus-visible,
+.mnav-panel a:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mnav-panel {
+    transition: none;
+  }
+}

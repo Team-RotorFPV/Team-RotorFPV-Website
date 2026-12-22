@@ -753,7 +753,7 @@
 
 @media screen and (max-width: 768px) {
   .events-page {
-    padding: 20px 1rem 90px;
+    padding: 24px var(--m-gutter) 72px;
   }
 
   .events-hero {
@@ -762,6 +762,10 @@
 
   .events-group {
     margin-bottom: 48px;
+  }
+
+  .events-filter {
+    min-height: 44px;
   }
 
   .events-grid {

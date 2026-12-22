@@ -1,0 +1,99 @@
+/* The home page's own glass card (.glass-form-card) with the achievements'
+   type and photos. */
+.mresults {
+  position: relative;
+  z-index: 1;
+  padding: 72px var(--m-gutter) 0;
+}
+
+.mresults ul {
+  display: grid;
+  gap: 14px;
+  margin: 32px 0 14px;
+  list-style: none;
+}
+
+.mresults li {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 16px;
+  max-width: none;
+  min-height: 132px;
+  padding: 10px;
+}
+
+.mresults .mresults-lead {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mresults-photo {
+  min-height: 112px;
+  border-radius: 15px;
+  overflow: hidden;
+  background: rgba(10, 25, 47, 0.5);
+}
+
+.mresults-lead .mresults-photo {
+  aspect-ratio: 4 / 3;
+}
+
+.mresults-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mresults-text {
+  align-self: center;
+}
+
+.mresults-lead .mresults-text {
+  min-height: 8.5rem;
+  padding: 4px 10px 14px;
+  text-align: center;
+}
+
+.mresults h3 {
+  font: 700 1.2rem/1.25 'Outfit', sans-serif;
+  color: #fff;
+}
+
+.mresults-lead h3 {
+  font-size: 2.1rem;
+  font-weight: 800;
+}
+
+.mresults p {
+  margin-top: 6px;
+  font-size: 0.95rem;
+  line-height: 1.6;
+  color: var(--text-primary);
+}
+
+.mresults-lead p {
+  font-size: 1.1rem;
+}
+
+.mresults li:not(.mresults-lead) p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.mresults .mresults-all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: none;
+  min-height: 56px;
+  padding: 0 20px;
+  font-weight: 600;
+  color: #fff;
+}
+
+.mresults-all:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}

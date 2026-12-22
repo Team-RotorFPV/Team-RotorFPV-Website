@@ -65,7 +65,7 @@ const Masonry = ({
   const columns = useMedia(
     ['(min-width:1500px)', '(min-width:1000px)', '(min-width:769px)'],
     [5, 4, 3],
-    1
+    2
   );
 
   const [containerRef, { width }] = useMeasure();

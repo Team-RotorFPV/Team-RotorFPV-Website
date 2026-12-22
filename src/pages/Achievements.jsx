@@ -9,6 +9,7 @@ import Seo from '../components/Seo';
 const Achievements = () => {
   const [achievements, setAchievements] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
     // If you want actual firebase data, keep this.
@@ -24,19 +25,11 @@ const Achievements = () => {
         ...doc.data()
       }));
       setAchievements(data);
+      setLoadError(false);
       setLoading(false);
     }, (error) => {
       console.error("Error fetching achievements: ", error);
-      // Fallback data for preview/testing if firebase fails or is empty
-      setAchievements([
-        { id: '1', title: 'National Champions', year: '2023', position: '1st', description: 'Won the national drone racing championship.' },
-        { id: '2', title: 'Best Engineering', year: '2023', position: '2nd', description: 'Awarded for best custom frame design.' },
-        { id: '3', title: 'Global Qualifiers', year: '2024', position: '3rd', description: 'Qualified for the international tournament.' },
-        { id: '4', title: 'Speed Record', year: '2024', position: '1st', description: 'Broke the track speed record.' },
-        { id: '5', title: 'Innovation Award', year: '2025', position: '1st', description: 'New aerodynamic propulsion system.' },
-        { id: '6', title: 'Endurance Test', year: '2025', position: '2nd', description: 'Longest flight time in competition.' },
-        { id: '7', title: 'Autonomous Flight', year: '2026', position: '1st', description: 'First fully autonomous circuit completion.' },
-      ]);
+      setLoadError(true);
       setLoading(false);
     });
 
@@ -49,6 +42,14 @@ const Achievements = () => {
     return (
       <div className="achievements-loading" style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#00ffff', fontFamily: 'monospace', fontSize: '24px' }}>
         BOOTING O4 OSD...
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="achievements-loading" role="alert" style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 24px', textAlign: 'center', color: '#E5E7EB', fontSize: '1.25rem' }}>
+        Couldn't load the achievements. Please refresh to try again.
       </div>
     );
   }

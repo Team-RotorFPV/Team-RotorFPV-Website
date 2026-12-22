@@ -16,6 +16,13 @@
   font-size: 24px;
 }
 
+.formal-achievements-error {
+  padding: 0 24px;
+  color: #E5E7EB;
+  font-family: 'Inter', sans-serif;
+  text-align: center;
+}
+
 /* 3D Rotating Pill */
 .fa-pill-container {
   position: fixed;
@@ -59,12 +66,6 @@
   text-shadow: 0 2px 4px rgba(0,0,0,0.5);
   text-transform: none;
   letter-spacing: 1px;
-}
-
-/* Year steppers — hidden on desktop (scroll wheel handles it there), shown
-   only on phones where there is no wheel. They flank the pill on the right. */
-.fa-pill-arrow {
-  display: none;
 }
 
 /* Achievements List */
@@ -216,45 +217,10 @@
   }
 }
 
-/* Phones: the view-switch pill is hidden, so move the year pill up under the
-   navbar, and reveal the tap arrows for changing years without a scroll wheel. */
+/* Phones use AchievementsTimeline; only the loading text is shared. */
 @media screen and (max-width: 768px) {
-  .fa-pill-container {
-    top: 118px;
-  }
-
-  .fa-pill-arrow {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    position: absolute;
-    left: calc(100% + 10px);
-    width: 38px;
-    height: 32px;
-    border-radius: 10px;
-    background: rgba(255, 255, 255, 0.08);
-    backdrop-filter: blur(10px);
-    -webkit-backdrop-filter: blur(10px);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
-    color: #ffffff;
-    font-size: 13px;
-    line-height: 1;
-    cursor: pointer;
-    z-index: 2000;
-    -webkit-tap-highlight-color: transparent;
-    touch-action: manipulation;
-  }
-
-  .fa-pill-arrow--up { top: 0; }
-  .fa-pill-arrow--down { bottom: 0; }
-
-  .fa-pill-arrow:disabled {
-    opacity: 0.3;
-    cursor: default;
-  }
-
-  .fa-pill-arrow:not(:disabled):active {
-    background: rgba(255, 255, 255, 0.18);
+  .formal-achievements-loading {
+    height: 60svh;
+    font-size: 1.1rem;
   }
 }

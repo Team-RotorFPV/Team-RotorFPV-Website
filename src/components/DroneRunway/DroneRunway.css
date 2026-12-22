@@ -254,6 +254,37 @@
   .dr-explore-arrow { width: 36px; height: 36px; }
 }
 
+/* ---------- Phones ---------- */
+@media (max-width: 768px) {
+  .dr-track {
+    --dr-gutter: 20px;
+    margin-top: calc(-1 * var(--m-nav));
+    height: calc(max(100svh, 480px) + (var(--dr-count, 1) - 1) * var(--dr-step));
+  }
+
+  .dr-page { min-height: 480px; }
+  .dr-main { padding-top: var(--m-nav); }
+
+  /* The photos are cut-outs: a shadow or rounded corner on the image box draws
+     a rectangle around the drone. */
+  .dr-shot img {
+    border-radius: 0;
+    box-shadow: none;
+    object-fit: contain;
+  }
+
+  .dr-actions { flex-wrap: nowrap; gap: 10px; }
+
+  .dr-next {
+    min-height: 48px;
+    padding: 0 18px;
+    border-radius: 999px;
+    color: var(--dr-ink);
+    font: 600 14px/1.2 'Inter', sans-serif;
+    cursor: pointer;
+  }
+}
+
 @keyframes dr-rise {
   from { opacity: 0; transform: translateY(16px); }
 }

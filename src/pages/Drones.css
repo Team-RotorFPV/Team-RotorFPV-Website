@@ -26,7 +26,7 @@
   color: var(--text-secondary);
 }
 
-/* Mobile-only notice shown when a card is tapped on a phone. */
+/* Notice shown when the 3D viewer fails to load. */
 .drone-mobile-notice {
   position: fixed;
   inset: 0;
