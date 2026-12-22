@@ -43,6 +43,9 @@ const TeamMembersTab = ({ user }) => {
     customFields: {}
   });
 
+  // Empty means the list did not load, so ask again before changing any access.
+  const loadedAdmins = () => (admins.length > 0 ? admins : fetchAdmins());
+
   const refreshAdmins = async () => {
     try {
       setAdmins(await fetchAdmins());
@@ -95,6 +98,7 @@ const TeamMembersTab = ({ user }) => {
   const handleSave = async () => {
     try {
       const email = formData.email.trim().toLowerCase();
+      const currentAdmins = await loadedAdmins();
 
       const expandedTags = expandTagIds(formData.tags, tags);
       const { tagNames, customFieldsReadable } = buildReadableMirrors(expandedTags, tags, formData.customFields, customFields);
@@ -116,11 +120,11 @@ const TeamMembersTab = ({ user }) => {
         await setDoc(doc(db, 'users', email), payload, { merge: true });
       }
 
-      await syncUserPermissions(email, payload.tags, tags, admins);
+      await syncUserPermissions(email, payload.tags, tags, currentAdmins);
       
       if (isEmailChanged) {
         // Remove old permissions for the previous email
-        await syncUserPermissions(editingEmail, [], tags, admins);
+        await syncUserPermissions(editingEmail, [], tags, currentAdmins);
         
         // Delete the old user document
         await deleteDoc(doc(db, 'users', editingEmail));
@@ -155,8 +159,15 @@ const TeamMembersTab = ({ user }) => {
       notifyError('You cannot archive your own profile.');
       return;
     }
-    const currentAdminRec = admins.find(a => a.email === email);
-    if (currentAdminRec?.isRoot) {
+    let currentAdmins;
+    try {
+      currentAdmins = await loadedAdmins();
+    } catch (error) {
+      console.error('Error fetching admins:', error);
+      notifyError('Nothing was changed, because the list of admins did not load. Try again in a minute.');
+      return;
+    }
+    if (currentAdmins.find(a => a.email === email)?.isRoot) {
       notifyError('The root super admin cannot be archived.');
       return;
     }
@@ -169,7 +180,7 @@ const TeamMembersTab = ({ user }) => {
       if (!await confirmAction({ title: `Delete ${targetUser.name || email} for good?`, text: 'Their profile is gone and cannot be brought back.', action: 'Delete' })) return;
       try {
         await deleteDoc(doc(db, 'users', email));
-        await syncUserPermissions(email, [], tags, admins);
+        await syncUserPermissions(email, [], tags, currentAdmins);
         await logAdminAction('team_member_deleted', 'system', `Permanently deleted archived member: ${email}`);
         notify('Deleted.');
       } catch (error) {
@@ -179,7 +190,7 @@ const TeamMembersTab = ({ user }) => {
     } else {
       if (!await confirmAction({ title: `Archive ${targetUser?.name || email}?`, text: 'They lose their tags and can no longer sign in. You can bring them back from the archive.', action: 'Archive' })) return;
       try {
-        await syncUserPermissions(email, [], tags, admins);
+        await syncUserPermissions(email, [], tags, currentAdmins);
         await setDoc(doc(db, 'users', email), { isActive: false, isArchived: true, tags: [] }, { merge: true });
         await logAdminAction('team_member_archived', 'system', `Archived team member: ${email}`);
         notify('Archived.');

@@ -47,16 +47,22 @@ const TeamTab = () => {
   const [uploading, upload] = useUpload();
   const [usersList, setUsersList] = useState([]);
   const [tagsList, setTagsList] = useState([]);
-  const [adminsList, setAdminsList] = useState([]);
   const [teamMemberFormData, setTeamMemberFormData] = useState(EMPTY_MEMBER_FORM);
 
-  const refreshAdmins = async () => {
-    try {
-      const currentAdmins = await fetchAdmins();
-      setAdminsList(currentAdmins);
-    } catch (e) {
-      console.error("Error fetching admins:", e);
-    }
+  const namesOf = (userIds) => [...new Set(userIds)].map(id => usersList.find(u => u.id === id)?.name || id).join(', ');
+
+  // The Board tag brings the Admin and Super Admin tags with it. Left behind,
+  // they would keep this person a super admin. The access goes before the tags,
+  // so trying again after a failure still finds the Board tag.
+  const removeBoardAccess = async (userId) => {
+    const userData = (await getDoc(doc(db, 'users', userId))).data();
+    const boardTag = tagsList.find(t => t.name === 'Board');
+    if (!boardTag || !userData?.tags?.includes(boardTag.id)) return;
+
+    const boardTagIds = [boardTag.id, ...getGrantedTagIds(boardTag, tagsList)];
+    const newTags = userData.tags.filter(t => !boardTagIds.includes(t));
+    if (userData.email) await syncUserPermissions(userData.email, newTags, tagsList, await fetchAdmins());
+    await updateDoc(doc(db, 'users', userId), { tags: newTags, tagNames: buildReadableMirrors(newTags, tagsList).tagNames });
   };
 
   const syncPublicBoardProfile = async (userId, role) => {
@@ -108,8 +114,6 @@ const TeamTab = () => {
     const unsubTags = onSnapshot(query(collection(db, 'tags')), (snapshot) => {
       setTagsList(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
     });
-
-    fetchAdmins().then(setAdminsList).catch((e) => console.error("Error fetching admins:", e));
 
     return () => {
       unsubYears();
@@ -197,6 +201,7 @@ const TeamTab = () => {
 
         // A deleted board year removes its members' tag assignments as well.
         // The sole exception is a member who is still on another active board.
+        const failed = [];
         const exBoardTag = currentTags.find(tag => tag.name === `Ex-Board-${year}`);
         for (const m of deletedMembers) {
           try {
@@ -206,14 +211,17 @@ const TeamTab = () => {
               const uData = userDocSnap.data();
               const newTags = activeBoardUserIds.has(m.userId) ? (uData.tags || []) : [];
               if (newTags.length !== (uData.tags || []).length) {
-                await updateDoc(doc(db, 'users', m.userId), { tags: newTags, tagNames: buildReadableMirrors(newTags, currentTags).tagNames });
+                // Access first: if that fails they keep their tags, so Team still
+                // shows what they can do.
                 if (uData.email) {
                   await syncUserPermissions(uData.email, newTags, currentTags, currentAdmins);
                 }
+                await updateDoc(doc(db, 'users', m.userId), { tags: newTags, tagNames: buildReadableMirrors(newTags, currentTags).tagNames });
               }
             }
           } catch (memberErr) {
             console.error(`Failed to clean up deleted board member ${m.userId}:`, memberErr);
+            failed.push(m.userId);
           }
         }
 
@@ -238,7 +246,8 @@ const TeamTab = () => {
           }
         }
         
-        notify(`${formatBoardYear(year)} board deleted.`);
+        if (failed.length > 0) notifyError(`The board is deleted, but ${namesOf(failed)} kept their access. Take away their tags in Team.`);
+        else notify(`${formatBoardYear(year)} board deleted.`);
       } catch (error) {
         console.error("Delete Year Error:", error);
         notifyError('The board was not deleted completely. Check the list, then try again.');
@@ -274,33 +283,13 @@ const TeamTab = () => {
     const isOnCurrentBoard = teamYearsData.find(y => y.year === member.year)?.isCurrent;
     if (await confirmAction({ title: `Take ${name} off this board?`, text: isOnCurrentBoard ? 'They also lose the Board tag and the admin access that comes with it. Their profile stays.' : 'Their profile stays.', action: 'Take off the board' })) {
       try {
+        if (isOnCurrentBoard && member.userId) await removeBoardAccess(member.userId);
         await deleteDoc(doc(db, 'team_members', member.id));
         await logAdminAction('DELETE', 'TeamMember', `Deleted team member record: ${member.id}`);
-
-        // If this member was deleted from the Current Board, remove their Board tag and permissions
-        const yearDoc = teamYearsData.find(y => y.year === member.year);
-        if (yearDoc?.isCurrent && member.userId) {
-          const userDocSnap = await getDoc(doc(db, 'users', member.userId));
-          if (userDocSnap.exists()) {
-            const userData = userDocSnap.data();
-            const boardTag = tagsList.find(t => t.name === 'Board');
-            if (boardTag && userData.tags?.includes(boardTag.id)) {
-              // The Board tag brought the Admin and Super Admin tags with it. Left
-              // behind, they would keep this person a super admin.
-              const boardTagIds = [boardTag.id, ...getGrantedTagIds(boardTag, tagsList)];
-              const newTags = userData.tags.filter(t => !boardTagIds.includes(t));
-              await updateDoc(doc(db, 'users', member.userId), { tags: newTags, tagNames: buildReadableMirrors(newTags, tagsList).tagNames });
-              if (userData.email) {
-                await syncUserPermissions(userData.email, newTags, tagsList, adminsList);
-              }
-              await refreshAdmins();
-            }
-          }
-        }
         notify(`${name} is off the board.`);
       } catch (error) {
         console.error("Delete Error:", error);
-        notifyError('This did not finish. Check the list and their tags, then try again.');
+        notifyError(error.message?.startsWith('Access for') ? error.message : 'This did not finish. Check the list and their tags, then try again.');
       }
     }
   };
@@ -341,10 +330,12 @@ const TeamTab = () => {
     try {
       // Read fresh data instead of relying on snapshot state. In particular,
       // a just-created year is not guaranteed to be present in React state yet.
-      const [yearsSnapshot, membersSnapshot] = await Promise.all([
+      const [yearsSnapshot, membersSnapshot, currentAdmins] = await Promise.all([
         getDocs(collection(db, 'team_years')),
-        getDocs(collection(db, 'team_members'))
+        getDocs(collection(db, 'team_members')),
+        fetchAdmins()
       ]);
+      const failed = []; // people whose tags or access could not be changed
       const currentYears = yearsSnapshot.docs.map(yearDoc => ({ id: yearDoc.id, ...yearDoc.data() }));
       const currentMembers = membersSnapshot.docs.map(memberDoc => ({ id: memberDoc.id, ...memberDoc.data() }));
 
@@ -361,14 +352,8 @@ const TeamTab = () => {
         updateDoc(doc(db, 'team_years', incomingYear.id), { isCurrent: true })
       ]);
 
-      const [tagsSnapshot, currentAdmins] = await Promise.all([
-        getDocs(collection(db, 'tags')),
-        fetchAdmins().catch(error => {
-          console.warn('Could not refresh admins before tag sync:', error);
-          return adminsList;
-        })
-      ]);
-      
+      const tagsSnapshot = await getDocs(collection(db, 'tags'));
+
       // Ensure 'Board' tag exists
       let currentTags = tagsSnapshot.docs.map(tagDoc => ({ id: tagDoc.id, ...tagDoc.data() }));
       const { tag: boardTag, updatedTagsList: afterBoard } = await getOrCreateTag('Board', true, true, currentTags);
@@ -421,6 +406,7 @@ const TeamTab = () => {
               }
             } catch (memberErr) {
               console.error(`Failed to transition outgoing member ${m.userId}:`, memberErr);
+              failed.push(m.userId);
             }
           }
           
@@ -454,6 +440,7 @@ const TeamTab = () => {
           }
         } catch (memberErr) {
           console.error(`Failed to transition incoming member ${m.userId}:`, memberErr);
+          failed.push(m.userId);
         }
       }
 
@@ -499,6 +486,7 @@ const TeamTab = () => {
           }
         } catch (memberErr) {
           console.error(`Failed to reconcile former board member ${userId}:`, memberErr);
+          failed.push(userId);
         }
       }
       
@@ -511,22 +499,23 @@ const TeamTab = () => {
         }
       }
 
-      await refreshAdmins();
-      if (!skipConfirm) notify(`${formatBoardYear(yearStr)} is now the current board.`);
-      return true;
+      if (failed.length > 0) notifyError(`Access was not changed for ${namesOf(failed)}. Open the ${formatBoardYear(yearStr)} board and press Fix the tags.`);
+      else if (!skipConfirm) notify(`${formatBoardYear(yearStr)} is now the current board.`);
+      return { failed };
 
     } catch (e) {
       console.error("Error transitioning board:", e);
       if (!skipConfirm) notifyError('The current board was not changed. Try again.');
-      return false;
+      return null;
     } finally {
       setIsBusy(false);
     }
   };
 
   const handleSyncBoardTags = async () => {
-    if (await handleMakeCurrent(selectedTeamYear, true)) notify('Tags and access match this board again.');
-    else notifyError('The tags were not updated. Try again.');
+    const result = await handleMakeCurrent(selectedTeamYear, true);
+    if (!result) notifyError('The tags were not updated. Try again.');
+    else if (result.failed.length === 0) notify('Tags and access match this board again.');
   };
 
   const handleTeamMemberSave = async () => {
@@ -555,6 +544,14 @@ const TeamTab = () => {
     };
 
     try {
+      // Read the year directly so a member added immediately after creating a
+      // year still receives the Board tag and its super-admin permission.
+      const isCurrentBoard = (await getDoc(doc(db, 'team_years', selectedTeamYear))).data()?.isCurrent;
+
+      // Someone else takes this place, so whoever had it leaves the board.
+      const previousUserId = teamMembers.find(m => m.id === editingTeamMemberId)?.userId;
+      if (isCurrentBoard && previousUserId && previousUserId !== dataToSave.userId) await removeBoardAccess(previousUserId);
+
       if (editingTeamMemberId === 'new') {
         dataToSave.createdAt = serverTimestamp();
         await addDoc(collection(db, 'team_members'), dataToSave);
@@ -567,11 +564,7 @@ const TeamTab = () => {
       await syncPublicBoardProfile(dataToSave.userId, dataToSave.role);
 
       // Automate tags if this board is the Current Board
-      // Read the year directly so a member added immediately after creating a
-      // year still receives the Board tag and its super-admin permission.
-      const yearDocSnap = await getDoc(doc(db, 'team_years', selectedTeamYear));
-      const yearDoc = yearDocSnap.exists() ? yearDocSnap.data() : null;
-      if (yearDoc?.isCurrent) {
+      if (isCurrentBoard) {
         // The Board tag may have been created by the year transition only
         // moments earlier, before the realtime listener has updated state.
         const [tagsSnapshot, currentAdmins] = await Promise.all([
@@ -593,7 +586,6 @@ const TeamTab = () => {
           if (uData.email) {
             await syncUserPermissions(uData.email, newTags, updatedTagsList, currentAdmins);
           }
-          await refreshAdmins();
         }
       }
 
@@ -601,7 +593,7 @@ const TeamTab = () => {
       return true;
     } catch (error) {
       console.error("Save Error:", error);
-      notifyError('This did not finish. Check the list and their tags, then try again.');
+      notifyError(error.message?.startsWith('Access for') ? error.message : 'This did not finish. Check the list and their tags, then try again.');
       return false;
     }
   };

@@ -213,7 +213,7 @@ const ProfileTab = ({ user }) => {
       setProfileData(payload); // reset dirty state immediately
     } catch (error) {
       console.error("Error saving profile:", error);
-      notifyError(error.message?.startsWith('Saved, but') ? error.message : 'Your profile was not saved. Try again.');
+      notifyError(error.message?.startsWith('Access for') ? error.message : 'Your profile was not saved. Try again.');
     } finally {
       setIsSaving(false);
     }

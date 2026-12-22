@@ -147,13 +147,14 @@ const EventsTab = ({ user }) => {
         await logAdminAction('CREATE', 'Event', `Created event: ${dataToSave.name}`);
       } else {
         const oldEvent = events.find((event) => event.id === editingEventId);
+        await updateDoc(doc(db, 'events', editingEventId), dataToSave);
+        // Only once the event no longer shows a photo can it be moved or deleted.
         if (oldEvent?.image && oldEvent.image !== dataToSave.image) {
           await deleteCloudinaryImage(oldEvent.image);
-        } else if (oldEvent?.image) {
-          dataToSave.image = await moveCloudinaryImage(dataToSave.image, eventFolder());
+        } else if (oldEvent?.image && oldEvent.name !== dataToSave.name) {
+          const image = await moveCloudinaryImage(dataToSave.image, eventFolder());
+          if (image !== dataToSave.image) await updateDoc(doc(db, 'events', editingEventId), { image });
         }
-        await updateDoc(doc(db, 'events', editingEventId), dataToSave);
-        // Photos taken out of the gallery, now that nothing shows them.
         for (const url of oldEvent?.galleryImages || []) {
           if (!dataToSave.galleryImages.includes(url)) await deleteCloudinaryImage(url);
         }

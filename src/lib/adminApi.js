@@ -135,14 +135,11 @@ export async function fetchAnalytics() {
   return data;
 }
 
-// Fetch the list of admins. Returns an array (empty on failure).
+// Fetch the list of admins. Throws when it cannot be loaded: an empty list would
+// look as if nobody had access, and then nobody's access would be taken away.
 export async function fetchAdmins() {
-  const idToken = await getIdToken();
-  const res = await fetch(`${API_URL}/api/admins`, {
-    headers: { Authorization: `Bearer ${idToken}` },
-  });
-  if (!res.ok) return [];
-  const data = await res.json();
+  const { ok, data } = await apiGet('/api/admins');
+  if (!ok) throw new Error(data.error || 'The list of admins did not load');
   return data.admins || [];
 }
 
@@ -195,6 +192,9 @@ export function permissionsFromTags(selectedTagIds, allTags) {
 // result was ignored, so the tags in Firestore and the real claims could
 // drift apart with nobody told.
 export async function syncUserPermissions(email, selectedTagIds, allTags, currentAdmins) {
+  // Whoever is doing this is an admin, so an empty list is one that did not load.
+  if (currentAdmins.length === 0) throw new Error(`Access for ${email} was not changed: the list of admins did not load. Try again.`);
+
   const target = permissionsFromTags(selectedTagIds, allTags);
   const currentAdminRec = currentAdmins.find(a => a.email === email);
 
@@ -216,7 +216,7 @@ export async function syncUserPermissions(email, selectedTagIds, allTags, curren
   for (const path of steps) {
     const { ok, data } = await apiPost(path, { email });
     if (!ok) {
-      throw new Error(`Saved, but permissions for ${email} were not updated: ${data.error || 'server error'}. Their tags and access now differ; fix the tags and save again.`);
+      throw new Error(`Access for ${email} was not changed: ${data.error || 'server error'}`);
     }
   }
 }
