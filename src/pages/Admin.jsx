@@ -79,8 +79,9 @@ const Admin = () => {
 
       try {
         // Fetch custom claims to check if the user is an admin. A fresh token, since
-        // the saved one can be an hour old and miss access given or taken since.
-        const token = await currentUser.getIdTokenResult(true);
+        // the saved one can be an hour old and miss access given or taken since. If
+        // Google will not give a fresh one, the saved one still lets people in.
+        const token = await currentUser.getIdTokenResult(true).catch(() => currentUser.getIdTokenResult());
         const isAdmin = token.claims.admin === true;
         const isSuperAdmin = token.claims.superAdmin === true;
         
@@ -129,6 +130,9 @@ const Admin = () => {
         });
       } catch (error) {
         console.error("Error checking claims:", error);
+        // Firebase only reports a sign-in when the person changes, so while still
+        // signed in to it, signing in again would do nothing.
+        await signOut(auth).catch(() => {});
         setUser(null);
         notifyError('Your access could not be checked. Check your connection, then sign in again.');
       } finally {
