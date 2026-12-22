@@ -21,7 +21,7 @@ import { sendVerificationEmail } from './verificationService.js';
 import { createVerifyRouter } from './verifyFlow.js';
 import { buildAuditEntry, fetchAuditLogs } from './auditLog.js';
 import { visitorHashSecret, visitorId, visitExpiry } from './visitPrivacy.js';
-import { InputError, parseEmail, parseApproveRequest, parseCreateMember } from './memberInput.js';
+import { InputError, parseEmail, parseApproveRequest, parseContact, parseCreateMember, parseJoinRequest } from './memberInput.js';
 import { sanitizeFolder, normalizeMoveFolder, parseCloudinaryUrl, optimizedDeliveryUrl } from './cloudinaryAssets.js';
 
 dotenv.config();
@@ -659,13 +659,13 @@ const contactLimiter = rateLimit({
 
 app.post('/api/contact', contactLimiter, async (req, res) => {
   try {
-    const { name, email, phone, organization, queryType, message, honeypot } = req.body;
-
     // Basic anti-spam honeypot field check
-    if (honeypot) {
+    if (req.body?.honeypot) {
       // Spam detected, silently reject but return success to fool bots
       return res.status(200).json({ success: true, message: 'Message sent successfully.' });
     }
+
+    const { name, email, phone, organization, queryType, message } = parseContact(req.body);
 
     // Required fields validation
     if (!name || !email || !message || !queryType) {
@@ -678,16 +678,11 @@ app.post('/api/contact', contactLimiter, async (req, res) => {
       return res.status(400).json({ success: false, error: 'Invalid email format' });
     }
 
-    // Message length limit
-    if (message.length > 2000) {
-      return res.status(400).json({ success: false, error: 'Message is too long (max 2000 characters)' });
-    }
-
     const contactDoc = {
       name,
       email,
-      phone: phone || '',
-      organization: organization || '',
+      phone,
+      organization,
       queryType,
       message,
       createdAt: new Date(),
@@ -736,6 +731,7 @@ ${submissionDate} IST`;
 
     res.status(200).json({ success: true, message: 'Message sent successfully.' });
   } catch (error) {
+    if (error instanceof InputError) return res.status(400).json({ success: false, error: error.message });
     console.error('Error handling contact form:', error);
     res.status(500).json({ success: false, error: 'Internal server error' });
   }
@@ -978,6 +974,26 @@ function sendRouteError(res, error, label) {
   console.error(`${label}:`, error);
   return res.status(500).json({ error: `${label} failed` });
 }
+
+// The public "Ask to join" form. Visitors send it here and not straight to
+// Firestore, so that the checks and the limit apply. The limit is higher than
+// the contact form's because a whole campus can share one IP.
+const joinLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: 30,
+  message: { error: 'Too many requests, please try again later.' },
+  keyGenerator: (req) => ipKeyGenerator(getClientIp(req)),
+});
+
+app.post('/api/join-requests', joinLimiter, async (req, res) => {
+  try {
+    const request = parseJoinRequest(req.body);
+    await db.collection('join_requests').add({ ...request, status: 'pending', createdAt: new Date().toISOString() });
+    res.json({ success: true });
+  } catch (error) {
+    sendRouteError(res, error, 'Sending request');
+  }
+});
 
 app.post('/api/admin/requests/approve', verifySuperAdmin, async (req, res) => {
   try {

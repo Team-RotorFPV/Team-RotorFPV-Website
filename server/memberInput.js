@@ -1,5 +1,6 @@
 // Validation for the super-admin endpoints that provision team members
-// (/api/admin/requests/approve and /api/admin/users/create).
+// (/api/admin/requests/approve and /api/admin/users/create), and for the two
+// public forms at the end.
 //
 // Both used to read req.body straight into Firestore: a missing email crashed
 // with a TypeError (after approve had already marked the request approved),
@@ -72,4 +73,23 @@ export function parseApproveRequest(body = {}) {
     name: parseName(body.name),
     ...parseCreateMember(body),
   };
+}
+
+// Body of the public POST /api/join-requests.
+export function parseJoinRequest(body = {}) {
+  const name = parseName(body.name);
+  if (!name) throw new InputError('Your name is required');
+  return { name, email: parseEmail(body.email), customFields: parseCustomFields(body.customFields) };
+}
+
+// Body of the public POST /api/contact. Anything but text would be stored as it
+// is, and one such message stops the admin's Messages tab from opening.
+const CONTACT_LIMITS = { name: 200, email: 254, phone: 50, organization: 200, queryType: 100, message: 2000 };
+
+export function parseContact(body = {}) {
+  return Object.fromEntries(Object.entries(CONTACT_LIMITS).map(([field, max]) => {
+    const value = body[field] ?? '';
+    if (typeof value !== 'string' || value.length > max) throw new InputError(`${field} must be text of at most ${max} characters`);
+    return [field, value];
+  }));
 }
