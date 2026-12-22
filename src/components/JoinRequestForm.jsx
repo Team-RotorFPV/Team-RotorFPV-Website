@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
 import { db } from '../firebase';
+import { API_URL } from '../lib/apiUrl';
 import Field from './admin/ui/Field';
 
 const JoinRequestForm = ({ onCancel, onSuccess }) => {
@@ -37,12 +38,16 @@ const JoinRequestForm = ({ onCancel, onSuccess }) => {
     setIsSubmitting(true);
     
     try {
-      await addDoc(collection(db, 'join_requests'), {
-        ...formData,
-        email: formData.email.trim().toLowerCase(),
-        status: 'pending',
-        createdAt: new Date().toISOString()
+      const res = await fetch(`${API_URL}/api/join-requests`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(formData),
       });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || 'Your request was not sent. Try again.');
+        return;
+      }
       onSuccess();
     } catch (err) {
       console.error('Error submitting join request:', err);

@@ -37,19 +37,21 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Being on the current Board gives the Board tag, which grants super admin,
+    // so changing the Board is the same as granting permissions.
     match /team_members/{docId} {
       allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isSuperAdmin();
     }
 
     match /team_years/{docId} {
       allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isSuperAdmin();
     }
 
     match /public_board_profiles/{docId} {
       allow read: if true;
-      allow create, update, delete: if isAdmin();
+      allow create, update, delete: if isSuperAdmin();
     }
 
     match /sponsors/{docId} {
@@ -127,8 +129,10 @@ service cloud.firestore {
       allow read, create: if isAdmin();
     }
 
+    // The public form goes through the server (POST /api/join-requests), which
+    // checks what is sent and limits how often.
     match /join_requests/{docId} {
-      allow create: if true;
+      allow create: if false;
       allow read, update, delete: if isAdmin();
     }
 
@@ -146,6 +150,13 @@ service cloud.firestore {
       return hasVerifiedEmail() && request.auth.token.email.lower() == docId;
     }
 
+    // Access is granted to the email stored in a profile, so someone else's
+    // address there would get the rights of the person whose profile it is.
+    function emailMatches(docId) {
+      return request.resource.data.email is string
+        && request.resource.data.email.lower() == docId;
+    }
+
     match /users/{docId} {
       allow read: if isAdmin() || isInventoryAdmin() || isSelf(docId);
       // Members are provisioned by the server (join-request approval / admin
@@ -155,14 +166,16 @@ service cloud.firestore {
       // users/<its email> with status 'active' and pass every membership check.
       allow create: if isSuperAdmin()
         || (isSelf(docId) && isAdmin()
-            && !request.resource.data.keys().hasAny(permissionFields()));
+            && !request.resource.data.keys().hasAny(permissionFields())
+            && (!('email' in request.resource.data) || emailMatches(docId)));
       // Regular admins can edit other users' profile details, but never
       // permission fields: otherwise an admin could tag someone (or set up a
       // future promotion) as Super Admin. Users can edit their own profile,
       // again without permission fields.
       allow update: if isSuperAdmin()
         || ((isAdmin() || isSelf(docId))
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(permissionFields()));
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(permissionFields())
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['email']) || emailMatches(docId)));
       allow delete: if isSuperAdmin();
     }
 

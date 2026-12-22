@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, doc, setDoc, deleteDoc, query, orderBy, getDocs, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc, query, orderBy, getDocs, updateDoc, where, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { logAdminAction, fetchAdmins, apiPost, syncUserPermissions, permissionsFromTags } from '../../lib/adminApi';
 import { expandTagIds, getGrantedTagIds, buildReadableMirrors } from '../../lib/tagGrants';
@@ -9,16 +9,28 @@ import CustomFieldsTab from './CustomFieldsTab';
 import Chips from './ui/Chips';
 import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
+import FileField from './ui/FileField';
 import Loading from './ui/Loading';
 import listen from './ui/listen';
 import Row from './ui/Row';
 import TabHead from './ui/TabHead';
 import { confirmAction, notify, notifyError } from './ui/notify';
+import useUpload from './ui/useUpload';
 
 const SUB_TABS = [
   { key: 'members', label: 'People' },
   { key: 'tags', label: 'Tags and access' },
   { key: 'fields', label: 'Profile questions' },
+];
+
+// What people fill in on their own profile. The root super admin can change it
+// for anyone.
+const PROFILE_FIELDS = [
+  { key: 'name', label: 'Name' },
+  { key: 'roomNumber', label: 'Room number', placeholder: 'A-102' },
+  { key: 'jobTitle', label: 'Job or what they do now', placeholder: 'Software engineer at Google' },
+  { key: 'linkedin', label: 'LinkedIn', type: 'url', placeholder: 'https://linkedin.com/in/…' },
+  { key: 'github', label: 'GitHub', type: 'url', placeholder: 'https://github.com/…' },
 ];
 
 const describeAccess = ({ admin, superAdmin }) => {
@@ -49,6 +61,10 @@ const TeamMembersTab = ({ user }) => {
     tags: [],
     customFields: {}
   });
+
+  const isRoot = (list) => list.find(a => a.email === user.email.toLowerCase())?.isRoot === true;
+  const editsProfile = editingEmail && editingEmail !== '__new__' && isRoot(admins);
+  const [uploading, upload] = useUpload();
 
   // Empty means the list did not load, so ask again before changing any access.
   const loadedAdmins = () => (admins.length > 0 ? admins : fetchAdmins());
@@ -101,8 +117,17 @@ const TeamMembersTab = ({ user }) => {
     setFormData({
       email: usr.email || '',
       tags: usr.tags || [],
-      customFields: usr.customFields || {}
+      customFields: usr.customFields || {},
+      image: usr.image || '',
+      ...Object.fromEntries(PROFILE_FIELDS.map(({ key }) => [key, usr[key] || '']))
     });
+  };
+
+  const change = (key) => (value) => setFormData(prev => ({ ...prev, [key]: value }));
+
+  const handleImageUpload = async ([file]) => {
+    const data = await upload(file, `users/${editingEmail}`);
+    if (data) change('image')(data.secure_url);
   };
 
   const handleSave = async () => {
@@ -127,7 +152,20 @@ const TeamMembersTab = ({ user }) => {
         const res = await apiPost('/api/admin/users/create', payload);
         if (!res.ok) throw new Error(res.data?.error || "Failed to create user");
       } else {
+        if (isRoot(currentAdmins)) {
+          payload.image = formData.image;
+          for (const { key } of PROFILE_FIELDS) payload[key] = formData[key].trim();
+          payload.updatedAt = new Date().toISOString();
+        }
         await setDoc(doc(db, 'users', email), payload, { merge: true });
+        // The Board page shows a public copy of the profile.
+        if (isRoot(currentAdmins)) {
+          const places = await getDocs(query(collection(db, 'team_members'), where('userId', '==', email)));
+          if (!places.empty) {
+            const { name, image, linkedin, github } = payload;
+            await setDoc(doc(db, 'public_board_profiles', email), { name, image, linkedin, github, updatedAt: serverTimestamp() }, { merge: true });
+          }
+        }
       }
 
       await syncUserPermissions(email, payload.tags, tags, currentAdmins);
@@ -375,7 +413,21 @@ const TeamMembersTab = ({ user }) => {
           value={formData}
           onSave={handleSave}
           onClose={() => setEditingEmail(null)}
+          busy={uploading}
         >
+          {editsProfile && (
+            <FileField
+              label="Photo"
+              value={formData.image}
+              onFiles={handleImageUpload}
+              onLink={change('image')}
+              onRemove={formData.image ? () => change('image')('') : undefined}
+              uploading={uploading}
+            />
+          )}
+          {editsProfile && PROFILE_FIELDS.map(({ key, ...field }) => (
+            <Field key={key} {...field} value={formData[key]} onChange={change(key)} />
+          ))}
           <Field
             label="Email"
             type="email"
@@ -385,7 +437,7 @@ const TeamMembersTab = ({ user }) => {
             disabled={editingEmail !== '__new__'}
             hint={editingEmail === '__new__' ? 'They sign in with this Google account.' : 'People change their own email, from their profile.'}
           />
-          {editingEmail === '__new__' && customFields.map(field => (
+          {(editingEmail === '__new__' || editsProfile) && customFields.map(field => (
             <Field key={field.id} label={field.name} value={formData.customFields?.[field.id] || ''} onChange={(value) => handleCustomFieldChange(field.id, value)} />
           ))}
           {tags.length > 0 ? (
