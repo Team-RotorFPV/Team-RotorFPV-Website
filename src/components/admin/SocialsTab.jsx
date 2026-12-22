@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot, query, orderBy, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
+import { collection, query, orderBy, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { logAdminAction } from '../../lib/adminApi';
 import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
+import Loading from './ui/Loading';
+import listen from './ui/listen';
 import Row from './ui/Row';
 import Switch from './ui/Switch';
 import TabHead from './ui/TabHead';
@@ -62,13 +64,10 @@ const SocialsTab = () => {
   /* Real-time sync */
   useEffect(() => {
     const q = query(collection(db, 'social_links'), orderBy('order', 'asc'));
-    const unsub = onSnapshot(q, (snapshot) => {
+    const unsub = listen(q, (snapshot) => {
       setLinks(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
       setLoading(false);
-    }, (error) => {
-      console.error('Error fetching social_links:', error);
-      setLoading(false);
-    });
+    }, () => setLoading('failed'));
     return () => unsub();
   }, []);
 
@@ -145,7 +144,7 @@ const SocialsTab = () => {
         <button type="button" className="admin-btn is-main" onClick={handleAdd}><Plus size={18} aria-hidden="true" />Add link</button>
       </TabHead>
 
-      {loading ? <p className="admin-loading">Loading…</p> : links.length === 0 ? (
+      {loading ? <Loading state={loading} /> : links.length === 0 ? (
         <p className="admin-empty">No links yet. Add the first one.</p>
       ) : (
         <ul className="admin-list">

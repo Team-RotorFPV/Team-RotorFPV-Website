@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot, query, orderBy, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { deleteCloudinaryImage, logAdminAction, syncUserPermissions, fetchAdmins } from '../../lib/adminApi';
 import { getGrantedTagIds, buildReadableMirrors } from '../../lib/tagGrants';
@@ -9,6 +9,8 @@ import { cloudinaryWidth } from '../../lib/cloudinary';
 import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
 import FileField from './ui/FileField';
+import Loading from './ui/Loading';
+import listen from './ui/listen';
 import Row from './ui/Row';
 import Switch from './ui/Switch';
 import TabHead from './ui/TabHead';
@@ -45,6 +47,9 @@ const TeamTab = () => {
   const [editingTeamMemberId, setEditingTeamMemberId] = useState(null); // an id, 'new', or null
   const [isBusy, setIsBusy] = useState(false); // changing the current board, which takes a while
   const [uploading, upload] = useUpload();
+  const [arrived, setArrived] = useState({});
+  const [failed, setFailed] = useState(false);
+  const loading = !['years', 'members', 'users', 'tags'].every(name => arrived[name]) && (failed ? 'failed' : true);
   const [usersList, setUsersList] = useState([]);
   const [tagsList, setTagsList] = useState([]);
   const [teamMemberFormData, setTeamMemberFormData] = useState(EMPTY_MEMBER_FORM);
@@ -80,8 +85,10 @@ const TeamTab = () => {
   };
 
   useEffect(() => {
+    const arrive = (name) => setArrived(prev => ({ ...prev, [name]: true }));
+    const fail = () => setFailed(true);
     const qTeamYears = query(collection(db, 'team_years'), orderBy('year', 'desc'));
-    const unsubYears = onSnapshot(qTeamYears, (snapshot) => {
+    const unsubYears = listen(qTeamYears, (snapshot) => {
       const dataStrings = snapshot.docs.map(d => d.data().year);
       const dataObjects = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
       setTeamYears(dataStrings);
@@ -89,31 +96,29 @@ const TeamTab = () => {
       if (dataStrings.length > 0) {
         setSelectedTeamYear(prev => prev || dataStrings[0]);
       }
-    }, (error) => {
-      console.error("Error fetching team years:", error);
-    });
+      arrive('years');
+    }, fail);
 
     const qTeamMembers = query(collection(db, 'team_members'), orderBy('order', 'asc'));
-    const unsubMembers = onSnapshot(qTeamMembers, (snapshot) => {
+    const unsubMembers = listen(qTeamMembers, (snapshot) => {
       const data = snapshot.docs.map(d => {
         const member = d.data();
         if (member.category === 'miscellaneous') member.category = 'essential';
         return { id: d.id, ...member };
       });
       setTeamMembers(data);
-    }, (error) => {
-      console.error("Error fetching team members:", error);
-    });
+      arrive('members');
+    }, fail);
 
-    const unsubUsers = onSnapshot(query(collection(db, 'users'), orderBy('name', 'asc')), (snapshot) => {
+    const unsubUsers = listen(query(collection(db, 'users'), orderBy('name', 'asc')), (snapshot) => {
       setUsersList(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
-    }, (error) => {
-      console.error("Error fetching users:", error);
-    });
+      arrive('users');
+    }, fail);
 
-    const unsubTags = onSnapshot(query(collection(db, 'tags')), (snapshot) => {
+    const unsubTags = listen(query(collection(db, 'tags')), (snapshot) => {
       setTagsList(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
+      arrive('tags');
+    }, fail);
 
     return () => {
       unsubYears();
@@ -642,9 +647,12 @@ const TeamTab = () => {
   const chosenUser = usersList.find(u => u.id === teamMemberFormData.userId);
   const yearMembers = teamMembers.filter(m => m.year === selectedTeamYear);
 
+  const boardHead = { title: 'Board', text: 'Who is on the Board page. People on the current board are super admins here.', page: '/board' };
+  if (loading) return <><TabHead {...boardHead} /><Loading state={loading} /></>;
+
   return (
     <>
-      <TabHead title="Board" text="Who is on the Board page. People on the current board are super admins here." page="/board">
+      <TabHead {...boardHead}>
         {selectedTeamYear && <button type="button" className="admin-btn is-main" onClick={handleTeamMemberAdd}><Plus size={18} aria-hidden="true" />Add person</button>}
       </TabHead>
 

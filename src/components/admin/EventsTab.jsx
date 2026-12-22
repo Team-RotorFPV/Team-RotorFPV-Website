@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { addDoc, collection, deleteDoc, doc, onSnapshot, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { CalendarDays, Plus, X } from 'lucide-react';
 import { db } from '../../firebase';
 import useEventNow from '../../hooks/useEventNow';
@@ -9,6 +9,8 @@ import { deleteCloudinaryImage, logAdminAction, moveCloudinaryImage } from '../.
 import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
 import FileField from './ui/FileField';
+import Loading from './ui/Loading';
+import listen from './ui/listen';
 import Row from './ui/Row';
 import Switch from './ui/Switch';
 import TabHead from './ui/TabHead';
@@ -46,13 +48,10 @@ const EventsTab = ({ user }) => {
   const groups = getEventGroups(events, now, { includeInactive: true });
 
   useEffect(() => {
-    const unsubscribe = onSnapshot(collection(db, 'events'), (snapshot) => {
+    const unsubscribe = listen(collection(db, 'events'), (snapshot) => {
       setEvents(snapshot.docs.map((eventDoc) => ({ id: eventDoc.id, ...eventDoc.data() })));
       setLoading(false);
-    }, (error) => {
-      console.error('Error fetching events:', error);
-      setLoading(false);
-    });
+    }, () => setLoading('failed'));
     return () => unsubscribe();
   }, []);
 
@@ -177,7 +176,7 @@ const EventsTab = ({ user }) => {
         <button type="button" className="admin-btn is-main" onClick={handleEventAdd}><Plus size={18} aria-hidden="true" />Add event</button>
       </TabHead>
 
-      {loading ? <p className="admin-loading">Loading…</p> : events.length === 0 && (
+      {loading ? <Loading state={loading} /> : events.length === 0 && (
         <p className="admin-empty">No events yet. Add the first one.</p>
       )}
       {[['Live now', groups.ongoing], ['Upcoming', groups.upcoming], ['Past', groups.past]].map(([title, list]) => list.length > 0 && (

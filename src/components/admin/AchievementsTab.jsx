@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot, query, orderBy, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
+import { collection, query, orderBy, addDoc, updateDoc, deleteDoc, doc } from 'firebase/firestore';
 import { Plus, Trophy } from 'lucide-react';
 import { db } from '../../firebase';
 import { deleteCloudinaryImage, logAdminAction } from '../../lib/adminApi';
@@ -8,6 +8,8 @@ import { getResult } from '../../lib/results';
 import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
 import FileField from './ui/FileField';
+import Loading from './ui/Loading';
+import listen from './ui/listen';
 import Row from './ui/Row';
 import TabHead from './ui/TabHead';
 import { confirmAction, notify, notifyError } from './ui/notify';
@@ -24,13 +26,10 @@ const AchievementsTab = () => {
 
   useEffect(() => {
     const q = query(collection(db, 'achievements'), orderBy('order', 'desc'));
-    const unsub = onSnapshot(q, (snapshot) => {
+    const unsub = listen(q, (snapshot) => {
       setAchievements(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
       setLoading(false);
-    }, (error) => {
-      console.error("Error fetching admin achievements:", error);
-      setLoading(false);
-    });
+    }, () => setLoading('failed'));
     return () => unsub();
   }, []);
 
@@ -114,7 +113,7 @@ const AchievementsTab = () => {
         <button type="button" className="admin-btn is-main" onClick={handleAdd}><Plus size={18} aria-hidden="true" />Add achievement</button>
       </TabHead>
 
-      {loading ? <p className="admin-loading">Loading…</p> : achievements.length === 0 ? (
+      {loading ? <Loading state={loading} /> : achievements.length === 0 ? (
         <p className="admin-empty">No achievements yet. Add the first one.</p>
       ) : (
         <ul className="admin-list">

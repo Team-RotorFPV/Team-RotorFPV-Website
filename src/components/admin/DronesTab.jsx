@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot, query, orderBy, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, addDoc, updateDoc, deleteDoc, doc, serverTimestamp } from 'firebase/firestore';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { Drone, Plus } from 'lucide-react';
@@ -9,6 +9,8 @@ import { cloudinaryWidth } from '../../lib/cloudinary';
 import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
 import FileField from './ui/FileField';
+import Loading from './ui/Loading';
+import listen from './ui/listen';
 import Row from './ui/Row';
 import Switch from './ui/Switch';
 import TabHead from './ui/TabHead';
@@ -43,13 +45,10 @@ const DronesTab = ({ user }) => {
 
   useEffect(() => {
     const qDrones = query(collection(db, 'drones'), orderBy('order', 'asc'));
-    const unsub = onSnapshot(qDrones, (snapshot) => {
+    const unsub = listen(qDrones, (snapshot) => {
       setDrones(snapshot.docs.map((d) => ({ id: d.id, ...d.data() })));
       setLoading(false);
-    }, (error) => {
-      console.error('Error fetching drones:', error);
-      setLoading(false);
-    });
+    }, () => setLoading('failed'));
     return () => unsub();
   }, []);
 
@@ -213,7 +212,7 @@ const DronesTab = ({ user }) => {
         <button type="button" className="admin-btn is-main" onClick={handleAdd}><Plus size={18} aria-hidden="true" />Add drone</button>
       </TabHead>
 
-      {loading ? <p className="admin-loading">Loading…</p> : drones.length === 0 ? (
+      {loading ? <Loading state={loading} /> : drones.length === 0 ? (
         <p className="admin-empty">No drones yet. Add the first one.</p>
       ) : (
         <ul className="admin-list">

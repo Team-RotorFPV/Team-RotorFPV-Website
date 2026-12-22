@@ -6,6 +6,7 @@ import { expandTagIds, getGrantedTagIds, buildReadableMirrors } from '../../lib/
 import Chips from './ui/Chips';
 import Field from './ui/Field';
 import FileField from './ui/FileField';
+import listen from './ui/listen';
 import TabHead from './ui/TabHead';
 import { notify, notifyError } from './ui/notify';
 import useUpload from './ui/useUpload';
@@ -48,7 +49,8 @@ const ProfileTab = ({ user }) => {
     }
 
     const docRef = doc(db, 'users', userEmail);
-    const unsubProfile = onSnapshot(docRef, (docSnap) => {
+    const unsubProfile = listen(docRef, (docSnap) => {
+      setErrorMsg('');
       if (docSnap.exists()) {
         const data = docSnap.data();
         setProfileData(data);
@@ -83,8 +85,7 @@ const ProfileTab = ({ user }) => {
         });
       }
       setLoading(false);
-    }, (error) => {
-      console.error("Error fetching profile:", error);
+    }, () => {
       setErrorMsg('Your profile could not be loaded. Reload the page, and if it happens again, ask a super admin.');
       setLoading(false);
     });

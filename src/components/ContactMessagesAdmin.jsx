@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { collection, query, orderBy, onSnapshot, doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { collection, query, orderBy, doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../firebase';
 import { MailOpen, Mail, Trash2 } from 'lucide-react';
 import { logAdminAction } from '../lib/adminApi';
+import Loading from './admin/ui/Loading';
+import listen from './admin/ui/listen';
 import TabHead from './admin/ui/TabHead';
 import { confirmAction, notify, notifyError } from './admin/ui/notify';
 
@@ -20,7 +22,7 @@ const ContactMessagesAdmin = () => {
 
   useEffect(() => {
     const q = query(collection(db, 'contact_messages'), orderBy('createdAt', 'desc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribe = listen(q, (snapshot) => {
       const msgs = snapshot.docs.map(doc => ({
         id: doc.id,
         ...doc.data(),
@@ -28,10 +30,7 @@ const ContactMessagesAdmin = () => {
       }));
       setMessages(msgs);
       setLoading(false);
-    }, (error) => {
-      console.error('Error fetching messages:', error);
-      setLoading(false);
-    });
+    }, () => setLoading('failed'));
 
     return () => unsubscribe();
   }, []);
@@ -95,7 +94,7 @@ const ContactMessagesAdmin = () => {
         </div>
       </div>
 
-      {loading ? <p className="admin-loading">Loading…</p> : filteredMessages.length === 0 ? (
+      {loading ? <Loading state={loading} /> : filteredMessages.length === 0 ? (
         <p className="admin-empty">{messages.length === 0 ? 'No messages yet.' : 'No messages match.'}</p>
       ) : (
         <ul className="admin-mail">

@@ -195,6 +195,8 @@ export async function syncUserPermissions(email, selectedTagIds, allTags, curren
   // Whoever is doing this is an admin, so an empty list is one that did not load.
   if (currentAdmins.length === 0) throw new Error(`Access for ${email} was not changed: the list of admins did not load. Try again.`);
 
+  if (selectedTagIds.length > 0 && allTags.length === 0) throw new Error(`Access for ${email} was not changed: the tags did not load. Try again.`);
+
   const target = permissionsFromTags(selectedTagIds, allTags);
   const currentAdminRec = currentAdmins.find(a => a.email === email);
 

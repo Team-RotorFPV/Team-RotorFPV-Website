@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, query, orderBy } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { Lock, Plus, TextCursorInput } from 'lucide-react';
 import { logAdminAction } from '../../lib/adminApi';
 import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
+import Loading from './ui/Loading';
+import listen from './ui/listen';
 import Row from './ui/Row';
 import Switch from './ui/Switch';
 import { confirmAction, notify, notifyError } from './ui/notify';
@@ -13,14 +15,16 @@ const EMPTY_FIELD = { name: '', askOnJoin: false };
 
 const CustomFieldsTab = () => {
   const [fields, setFields] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState(null); // an id, 'new', or null
   const [form, setForm] = useState(EMPTY_FIELD);
 
   useEffect(() => {
     const q = query(collection(db, 'custom_fields'), orderBy('name', 'asc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribe = listen(q, (snapshot) => {
       setFields(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-    });
+      setLoading(false);
+    }, () => setLoading('failed'));
     return () => unsubscribe();
   }, []);
 
@@ -85,6 +89,7 @@ const CustomFieldsTab = () => {
           />
         ))}
       </ul>
+      {loading && <Loading state={loading} />}
 
       {editingId && (
         <EditorPanel title={editingId === 'new' ? 'Add question' : 'Edit question'} value={form} onSave={handleSave} onClose={() => setEditingId(null)}>

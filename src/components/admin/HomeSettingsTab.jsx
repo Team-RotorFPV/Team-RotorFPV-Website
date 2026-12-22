@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { doc, setDoc, onSnapshot, serverTimestamp } from 'firebase/firestore';
+import { doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { deleteCloudinaryImage, logAdminAction } from '../../lib/adminApi';
 import { cropAt, homeContent, ORIGINAL_HOME } from '../../lib/homeContent';
@@ -7,6 +7,8 @@ import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
 import FileField from './ui/FileField';
 import FocusPicker from './ui/FocusPicker';
+import Loading from './ui/Loading';
+import listen from './ui/listen';
 import TabHead from './ui/TabHead';
 import { notify, notifyError } from './ui/notify';
 import useUpload from './ui/useUpload';
@@ -53,16 +55,16 @@ const FLIGHT = [
 
 const HomeSettingsTab = ({ user, onOpenTab }) => {
   const [settings, setSettings] = useState({});
+  const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(null);
   const [uploading, upload] = useUpload();
   const home = homeContent(settings);
 
-  useEffect(() => onSnapshot(
-    doc(db, 'settings', 'home'),
-    (snapshot) => setSettings(snapshot.data() || {}),
-    (error) => console.error('Error fetching home settings:', error),
-  ), []);
+  useEffect(() => listen(doc(db, 'settings', 'home'), (snapshot) => {
+    setSettings(snapshot.data() || {});
+    setLoading(false);
+  }, () => setLoading('failed')), []);
 
   const change = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
@@ -124,10 +126,14 @@ const HomeSettingsTab = ({ user, onOpenTab }) => {
   };
 
   const part = PARTS[editing];
+  const head = <TabHead title="Home page" text="The page from top to bottom. Click any part to change it." page="/" />;
+
+  // Not the originals: they look like what is saved, and could be saved over it.
+  if (loading) return <>{head}<Loading state={loading} /></>;
 
   return (
     <>
-      <TabHead title="Home page" text="The page from top to bottom. Click any part to change it." page="/" />
+      {head}
 
       <section className="admin-section">
         <h2>The flight</h2>

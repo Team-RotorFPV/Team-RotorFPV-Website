@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, onSnapshot, query, orderBy, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, query, orderBy, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { Handshake, Plus } from 'lucide-react';
 import { db } from '../../firebase';
 import { deleteCloudinaryImage, logAdminAction } from '../../lib/adminApi';
@@ -7,6 +7,8 @@ import { cloudinaryWidth } from '../../lib/cloudinary';
 import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
 import FileField from './ui/FileField';
+import Loading from './ui/Loading';
+import listen from './ui/listen';
 import Row from './ui/Row';
 import Switch from './ui/Switch';
 import TabHead from './ui/TabHead';
@@ -27,14 +29,16 @@ const MAX_MB = 20;
 
 const SponsorsTab = ({ user }) => {
   const [sponsors, setSponsors] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadingList, setLoadingList] = useState(true);
+  const [loadingPage, setLoadingPage] = useState(true);
+  const loading = [loadingPage, loadingList].includes('failed') ? 'failed' : loadingPage || loadingList;
   const [sponsorPageSettings, setSponsorPageSettings] = useState(DEFAULT_PAGE_SETTINGS);
   const [editing, setEditing] = useState(null); // a sponsor's id, 'new', 'page', or null
   const [form, setForm] = useState(null);
   const [uploading, upload] = useUpload();
 
   useEffect(() => {
-    const unsubSettings = onSnapshot(doc(db, 'settings', 'sponsors'), (docSnap) => {
+    const unsubSettings = listen(doc(db, 'settings', 'sponsors'), (docSnap) => {
       if (docSnap.exists()) {
         setSponsorPageSettings({
           title: docSnap.data().title || 'Sponsor Us',
@@ -44,18 +48,14 @@ const SponsorsTab = ({ user }) => {
           whySponsorUs: docSnap.data().whySponsorUs || ''
         });
       }
-    }, (error) => {
-      console.error("Error fetching sponsor settings:", error);
-    });
+      setLoadingPage(false);
+    }, () => setLoadingPage('failed'));
 
     const qSponsors = query(collection(db, 'sponsors'), orderBy('order', 'asc'));
-    const unsubSponsors = onSnapshot(qSponsors, (snapshot) => {
+    const unsubSponsors = listen(qSponsors, (snapshot) => {
       setSponsors(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
-      setLoading(false);
-    }, (error) => {
-      console.error("Error fetching admin sponsors:", error);
-      setLoading(false);
-    });
+      setLoadingList(false);
+    }, () => setLoadingList('failed'));
 
     return () => {
       unsubSettings();
@@ -178,16 +178,16 @@ const SponsorsTab = ({ user }) => {
         <button type="button" className="admin-btn is-main" onClick={handleSponsorAdd}><Plus size={18} aria-hidden="true" />Add sponsor</button>
       </TabHead>
 
-      <button type="button" className="admin-part admin-glass" onClick={() => open('page', sponsorPageSettings)}>
+      {!loading && <button type="button" className="admin-part admin-glass" onClick={() => open('page', sponsorPageSettings)}>
         {teamImage?.url && <img src={cloudinaryWidth(teamImage.url, 700)} alt="" />}
         <span>
           <strong>Page text, photo and brochure</strong>
           <span className="admin-part-text">{description || 'Using the original text.'}</span>
           {brochure?.url ? `Brochure: ${brochure.name || 'uploaded'}` : 'No brochure yet'}
         </span>
-      </button>
+      </button>}
 
-      {loading ? <p className="admin-loading">Loading…</p> : sponsors.length === 0 ? (
+      {loading ? <Loading state={loading} /> : sponsors.length === 0 ? (
         <p className="admin-empty">No sponsors yet. Add the first one.</p>
       ) : (
         <ul className="admin-list">

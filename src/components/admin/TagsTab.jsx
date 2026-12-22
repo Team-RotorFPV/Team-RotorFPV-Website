@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy, getDocs, where } from 'firebase/firestore';
+import { collection, addDoc, updateDoc, deleteDoc, doc, query, orderBy, getDocs, where } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { Plus, Tag } from 'lucide-react';
 import { logAdminAction } from '../../lib/adminApi';
@@ -7,6 +7,8 @@ import { buildReadableMirrors } from '../../lib/tagGrants';
 import Chips from './ui/Chips';
 import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
+import Loading from './ui/Loading';
+import listen from './ui/listen';
 import Row from './ui/Row';
 import Switch from './ui/Switch';
 import { confirmAction, notify, notifyError } from './ui/notify';
@@ -15,14 +17,16 @@ const EMPTY_TAG = { name: '', isGroup: true, grantsAdmin: false, grantsSuperAdmi
 
 const TagsTab = () => {
   const [tags, setTags] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [editingId, setEditingId] = useState(null); // an id, 'new', or null
   const [form, setForm] = useState(EMPTY_TAG);
 
   useEffect(() => {
     const q = query(collection(db, 'tags'), orderBy('name', 'asc'));
-    const unsubscribe = onSnapshot(q, (snapshot) => {
+    const unsubscribe = listen(q, (snapshot) => {
       setTags(snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-    });
+      setLoading(false);
+    }, () => setLoading('failed'));
     return () => unsubscribe();
   }, []);
 
@@ -101,7 +105,7 @@ const TagsTab = () => {
         <button type="button" className="admin-btn" onClick={() => open('new', EMPTY_TAG)}><Plus size={18} aria-hidden="true" />Add tag</button>
       </header>
 
-      {tags.length === 0 ? <p className="admin-empty">No tags yet. Add the first one.</p> : (
+      {loading ? <Loading state={loading} /> : tags.length === 0 ? <p className="admin-empty">No tags yet. Add the first one.</p> : (
         <ul className="admin-list">
           {tags.map(tag => (
             <Row

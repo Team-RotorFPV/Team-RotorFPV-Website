@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { collection, doc, setDoc, deleteDoc, onSnapshot, query, orderBy, getDocs, updateDoc, where } from 'firebase/firestore';
+import { collection, doc, setDoc, deleteDoc, query, orderBy, getDocs, updateDoc, where } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { logAdminAction, fetchAdmins, apiPost, syncUserPermissions, permissionsFromTags } from '../../lib/adminApi';
 import { expandTagIds, getGrantedTagIds, buildReadableMirrors } from '../../lib/tagGrants';
@@ -9,6 +9,8 @@ import CustomFieldsTab from './CustomFieldsTab';
 import Chips from './ui/Chips';
 import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
+import Loading from './ui/Loading';
+import listen from './ui/listen';
 import Row from './ui/Row';
 import TabHead from './ui/TabHead';
 import { confirmAction, notify, notifyError } from './ui/notify';
@@ -35,6 +37,11 @@ const TeamMembersTab = ({ user }) => {
   const [admins, setAdmins] = useState([]); 
   const [joinRequests, setJoinRequests] = useState([]);
   
+  const [arrived, setArrived] = useState({});
+  const [failed, setFailed] = useState(false);
+  // Without the tags, everyone would look as if they had no access.
+  const loading = !(arrived.users && arrived.tags) && (failed ? 'failed' : true);
+
   const [editingEmail, setEditingEmail] = useState(null);
   
   const [formData, setFormData] = useState({
@@ -55,21 +62,24 @@ const TeamMembersTab = ({ user }) => {
   };
 
   useEffect(() => {
-    const unsubFields = onSnapshot(query(collection(db, 'custom_fields'), orderBy('name', 'asc')), (snap) => {
+    const fail = () => setFailed(true);
+    const unsubFields = listen(query(collection(db, 'custom_fields'), orderBy('name', 'asc')), (snap) => {
       setCustomFields(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
+    }, fail);
     
-    const unsubTags = onSnapshot(query(collection(db, 'tags'), orderBy('name', 'asc')), (snap) => {
+    const unsubTags = listen(query(collection(db, 'tags'), orderBy('name', 'asc')), (snap) => {
       setTags(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
+      setArrived(prev => ({ ...prev, tags: true }));
+    }, fail);
 
-    const unsubUsers = onSnapshot(collection(db, 'users'), (snap) => {
+    const unsubUsers = listen(collection(db, 'users'), (snap) => {
       setUsers(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
+      setArrived(prev => ({ ...prev, users: true }));
+    }, fail);
 
-    const unsubRequests = onSnapshot(query(collection(db, 'join_requests'), where('status', '==', 'pending')), (snap) => {
+    const unsubRequests = listen(query(collection(db, 'join_requests'), where('status', '==', 'pending')), (snap) => {
       setJoinRequests(snap.docs.map(d => ({ id: d.id, ...d.data() })));
-    });
+    }, fail);
 
     fetchAdmins().then(setAdmins).catch((error) => console.error(error));
 
@@ -308,7 +318,7 @@ const TeamMembersTab = ({ user }) => {
   return (
     <>
       <TabHead title="Team" text="Everyone with a profile here. Their tags decide what they can change.">
-        {subTab === 'members' && <button type="button" className="admin-btn is-main" onClick={handleStartAdd}><Plus size={18} aria-hidden="true" />Add person</button>}
+        {subTab === 'members' && !loading && <button type="button" className="admin-btn is-main" onClick={handleStartAdd}><Plus size={18} aria-hidden="true" />Add person</button>}
       </TabHead>
 
       <div className="admin-tabs" role="group" aria-label="Team settings">
@@ -353,7 +363,7 @@ const TeamMembersTab = ({ user }) => {
               <option value="archived">Archive</option>
             </select>
           </div>
-          {shown.length > 0
+          {loading ? <Loading state={loading} /> : shown.length > 0
             ? <ul className="admin-list">{shown.map(renderMember)}</ul>
             : <p className="admin-empty">{selectedTagFilter === 'archived' && !search ? 'Nobody is archived.' : 'Nobody matches.'}</p>}
         </section>

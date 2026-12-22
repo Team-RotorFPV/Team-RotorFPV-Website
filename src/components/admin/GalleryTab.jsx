@@ -7,6 +7,8 @@ import { cloudinaryWidth } from '../../lib/cloudinary';
 import EditorPanel from './ui/EditorPanel';
 import Field from './ui/Field';
 import FileField from './ui/FileField';
+import Loading from './ui/Loading';
+import listen from './ui/listen';
 import TabHead from './ui/TabHead';
 import { confirmAction, notify, notifyError } from './ui/notify';
 import useUpload from './ui/useUpload';
@@ -33,13 +35,10 @@ const GalleryTab = () => {
 
   useEffect(() => {
     const qGallery = query(collection(db, 'gallery'), orderBy('order', 'desc'));
-    const unsubGallery = onSnapshot(qGallery, (snapshot) => {
+    const unsubGallery = listen(qGallery, (snapshot) => {
       setGalleryItems(snapshot.docs.map(d => ({ id: d.id, ...d.data() })));
       setLoading(false);
-    }, (error) => {
-      console.error("Error fetching admin gallery:", error);
-      setLoading(false);
-    });
+    }, () => setLoading('failed'));
 
     const unsubHero = onSnapshot(doc(db, 'settings', 'gallery'), (docSnap) => {
       setGalleryHeroUrl(docSnap.data()?.heroImageUrl || '');
@@ -188,7 +187,7 @@ const GalleryTab = () => {
         <FileField label="Opening photo" hint="Fills the screen at the top of the Gallery page." value={galleryHeroUrl} onFiles={handleHeroImageUpload} uploading={uploadingHero} />
       </div>
 
-      {loading ? <p className="admin-loading">Loading…</p> : galleryItems.length === 0 ? (
+      {loading ? <Loading state={loading} /> : galleryItems.length === 0 ? (
         <p className="admin-empty">No photos yet. Drop some in the box above.</p>
       ) : (
         <ul className="admin-photos">
