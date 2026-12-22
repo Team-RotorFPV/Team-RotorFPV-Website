@@ -133,10 +133,10 @@ const SponsorsTab = ({ user }) => {
         await logAdminAction('CREATE', 'Sponsor', `Added sponsor: ${dataToSave.name}`);
       } else {
         const oldItem = sponsors.find(s => s.id === editing);
+        await updateDoc(doc(db, 'sponsors', editing), dataToSave);
         if (oldItem && oldItem.logo && oldItem.logo !== form.logo) {
           await deleteCloudinaryImage(oldItem.logo);
         }
-        await updateDoc(doc(db, 'sponsors', editing), dataToSave);
         await logAdminAction('UPDATE', 'Sponsor', `Updated sponsor: ${dataToSave.name}`);
       }
       notify(`${dataToSave.name} saved.`);

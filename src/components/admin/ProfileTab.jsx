@@ -36,11 +36,12 @@ const ProfileTab = ({ user }) => {
       console.error("Error fetching custom fields:", error);
     });
 
-    const unsubTags = onSnapshot(collection(db, 'tags'), (snap) => {
+    // Only admins may read the tags. Members have the names on their profile.
+    const unsubTags = user.isAdmin ? onSnapshot(collection(db, 'tags'), (snap) => {
       setAllTags(snap.docs.map(d => ({ id: d.id, ...d.data() })));
     }, (error) => {
       console.error("Error fetching tags:", error);
-    });
+    }) : () => {};
 
     if (user.isSuperAdmin) {
       fetchAdmins().then(setAdmins).catch(console.error);
@@ -234,7 +235,9 @@ const ProfileTab = ({ user }) => {
   if (loading) return <p className="admin-loading">Loading…</p>;
   if (errorMsg) return <p className="admin-empty">{errorMsg}</p>;
 
-  const myTags = (profileData?.tags || []).map(id => allTags.find(t => t.id === id)?.name || id);
+  const myTags = user.isAdmin
+    ? (profileData?.tags || []).map(id => allTags.find(t => t.id === id)?.name || id)
+    : profileData?.tagNames || [];
 
   return (
     <>

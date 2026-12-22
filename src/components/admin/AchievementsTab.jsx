@@ -91,10 +91,10 @@ const AchievementsTab = () => {
         await logAdminAction('CREATE', 'Achievement', `Created achievement: ${dataToSave.title}`);
       } else {
         const oldUrl = achievements.find(a => a.id === editingId)?.images?.[0];
+        await updateDoc(doc(db, 'achievements', editingId), dataToSave);
         if (oldUrl && oldUrl !== formData.imageUrl) {
           await deleteCloudinaryImage(oldUrl);
         }
-        await updateDoc(doc(db, 'achievements', editingId), dataToSave);
         await logAdminAction('UPDATE', 'Achievement', `Updated achievement: ${dataToSave.title}`);
       }
       notify(`${dataToSave.title} saved.`);

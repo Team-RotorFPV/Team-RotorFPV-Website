@@ -942,13 +942,15 @@ async function buildReadableMirrors(tagIds = [], customFieldsMap = {}) {
   return { tagNames, customFieldsReadable };
 }
 
-// Write (or merge into) a provisioned member's users/{email} doc. Existing
-// verified members keep their active status; everyone else starts unverified.
+// Write a provisioned member's users/{email} doc, unverified until they follow
+// the emailed link. Someone who already has a profile is refused: this would
+// empty it. Only a profile still waiting for that link may be written again,
+// which is what a retry after a failed email does.
 async function provisionMember({ email, name = '', tags, customFields }) {
   const userRef = db.collection('users').doc(email);
-  const userDoc = await userRef.get();
-  const existing = userDoc.exists ? userDoc.data() : null;
-  const alreadyVerified = Boolean(existing && (existing.status === 'active' || existing.emailVerified));
+  const existing = (await userRef.get()).data();
+  if (existing?.isArchived) throw new InputError('This person is in the archive. Restore them there instead.');
+  if (existing && existing.status !== 'approved_unverified') throw new InputError('This person already has a profile.');
 
   // Readable mirrors so the raw Firestore doc is legible in the console.
   const { tagNames, customFieldsReadable } = await buildReadableMirrors(tags, customFields);
@@ -965,11 +967,9 @@ async function provisionMember({ email, name = '', tags, customFields }) {
     tagNames,
     customFields,
     customFieldsReadable,
-    status: alreadyVerified ? (existing.status || 'active') : 'approved_unverified',
-    emailVerified: alreadyVerified,
+    status: 'approved_unverified',
+    emailVerified: false,
   }, { merge: true });
-
-  return { alreadyVerified };
 }
 
 // Turn a validation failure into a 400 and anything else into a generic 500.
@@ -992,10 +992,8 @@ app.post('/api/admin/requests/approve', verifySuperAdmin, async (req, res) => {
       return res.status(409).json({ error: 'This request was rejected' });
     }
 
-    const { alreadyVerified } = await provisionMember(input);
-    if (!alreadyVerified) {
-      await sendVerificationEmail(input.email, 'onboarding', { tags: input.tags });
-    }
+    await provisionMember(input);
+    await sendVerificationEmail(input.email, 'onboarding', { tags: input.tags });
     await requestRef.update({ status: 'approved_unverified' });
 
     await db.collection('audit_logs').add(

@@ -187,10 +187,10 @@ const DronesTab = ({ user }) => {
         await logAdminAction('CREATE', 'Drone', `Created drone: ${dataToSave.name}`);
       } else {
         const old = drones.find((d) => d.id === editingId);
-        // Clean up replaced assets.
+        await updateDoc(doc(db, 'drones', editingId), dataToSave);
+        // Clean up replaced assets, now that nothing shows them.
         if (old?.image && old.image !== formData.image) await deleteCloudinaryImage(old.image);
         if (old?.modelPath && old.modelPath !== formData.modelPath) await deleteModel(old.modelPath);
-        await updateDoc(doc(db, 'drones', editingId), dataToSave);
         await logAdminAction('UPDATE', 'Drone', `Updated drone: ${dataToSave.name}`);
       }
       notify(`${dataToSave.name} saved.`);

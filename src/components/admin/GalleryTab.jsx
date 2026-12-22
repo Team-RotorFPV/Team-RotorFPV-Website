@@ -162,10 +162,10 @@ const GalleryTab = () => {
         await logAdminAction('CREATE', 'Gallery', 'Added new gallery image');
       } else {
         const oldItem = galleryItems.find(g => g.id === editingGalleryId);
+        await updateDoc(doc(db, 'gallery', editingGalleryId), dataToSave);
         if (oldItem && oldItem.img && oldItem.img !== galleryFormData.imgUrl) {
           await deleteCloudinaryImage(oldItem.img);
         }
-        await updateDoc(doc(db, 'gallery', editingGalleryId), dataToSave);
         await logAdminAction('UPDATE', 'Gallery', 'Updated a gallery image');
       }
       notify('Photo saved.');

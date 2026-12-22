@@ -77,8 +77,9 @@ const Admin = () => {
       }
 
       try {
-        // Fetch custom claims to check if the user is an admin
-        const token = await currentUser.getIdTokenResult();
+        // Fetch custom claims to check if the user is an admin. A fresh token, since
+        // the saved one can be an hour old and miss access given or taken since.
+        const token = await currentUser.getIdTokenResult(true);
         const isAdmin = token.claims.admin === true;
         const isSuperAdmin = token.claims.superAdmin === true;
         
@@ -128,6 +129,7 @@ const Admin = () => {
       } catch (error) {
         console.error("Error checking claims:", error);
         setUser(null);
+        notifyError('Your access could not be checked. Check your connection, then sign in again.');
       } finally {
         setLoading(false);
       }
